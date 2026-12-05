@@ -6,7 +6,7 @@ const UI = {
   toast(t) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; const box = $('#toasts'); box.appendChild(el); while (box.children.length > 4) box.firstChild.remove(); setTimeout(() => el.remove(), 4200); },
   zoneBanner(z) { const b = $('#banner'); b.textContent = z.name; b.dataset.sub = z.safe ? 'เขตปลอดภัย' : 'อันตราย · เลเวล ' + z.lv[0] + '–' + z.lv[1]; b.classList.remove('show'); void b.offsetWidth; b.classList.add('show'); },
   levelUp() { if (UI.open === 'char' || UI.open === 'skills') UI.refresh(); },
-  show(id, title) { UI.open = id; $('#panel').hidden = false; $('#ptitle').textContent = title; UI.refresh(); },
+  show(id, title) { if (!['talk', 'shop', 'smith'].includes(id)) G.dialog = null; /* กันหน้าต่างคุยค้างจนออโต้ไม่ตี */ UI.open = id; $('#panel').hidden = false; $('#ptitle').textContent = title; UI.refresh(); },
   close() { UI.open = null; UI.sel = null; $('#panel').hidden = true; G.dialog = null; hideTip(); },
   toggle(id, title) { if (UI.open === id) UI.close(); else { UI.sel = null; UI.tab = null; UI.show(id, title); } },
   refresh() { if (!UI.open) return; const f = PANELS[UI.open]; if (f) $('#pbody').innerHTML = f(); },
@@ -74,13 +74,15 @@ const PANELS = {
     return `<div class="row"><div>${paperdoll()}<div class="money"><span class="gold">ทอง ${fmt(p.gold)}</span><span class="soul">เศษวิญญาณ ${p.shards}</span></div><p class="hint">คลิกเพื่อสวมใส่/ใช้ · คลิกขวาเพื่อทิ้ง · คลิกช่องอุปกรณ์เพื่อถอด</p></div>
     <div class="grid bag">${Array.from({ length: BAG }, (_, i) => cell(p.inv[i], 'inv', i)).join('')}</div></div>
     <div class="row gap"><button data-act="sort">เรียงของ</button><button data-act="autoPotToggle">${p.autoPot ? '✓' : '✗'} ใช้ยาอัตโนมัติแม้ปิดออโต้</button></div>`; },
-  char() { const p = G.p, s = ST; const row = (k, nm, d) => `<div class="st"><span>${nm}</span><b>${s[k]}</b>${p.statPts ? `<button data-act="stat" data-k="${k}">+</button>` : ''}<small>${d}</small></div>`;
-    return `<div class="row"><div class="col"><h3>${esc(p.name)} · Lv ${p.lv} ${CLASSES[p.cls].name}</h3><p class="mut">แต้มสเตตัสคงเหลือ <b class="gold">${p.statPts}</b></p>
-      ${row('str', 'พลัง (STR)', 'เพิ่มพลังโจมตีของนักผจญภัย/อัศวิน')}${row('dex', 'ว่องไว (DEX)', 'โจมตีเรนเจอร์ + เกราะ')}${row('int', 'ปัญญา (INT)', 'โจมตีจอมเวท + MP')}${row('vit', 'อึด (VIT)', '+11 HP ต่อแต้ม')}</div>
-      <div class="col"><h3>ค่าพลังรวม</h3><div class="kv"><span>พลังโจมตี</span><b>${Math.round(s.power)}</b><span>เกราะ</span><b>${Math.round(s.armor)}</b><span>คริติคอล</span><b>${s.crit.toFixed(1)}%</b><span>ดูดเลือด</span><b>${s.leech.toFixed(1)}%</b><span>หาทอง</span><b>+${s.gold.toFixed(0)}%</b><span>ความเร็ว</span><b>+${s.speed.toFixed(0)}%</b><span>ไฟ / น้ำแข็ง</span><b>${s.fire} / ${s.cold}</b><span>HP / MP</span><b>${s.maxHp} / ${s.maxMp}</b><span>XP</span><b>${fmt(p.xp)} / ${fmt(xpNeed(p.lv))}</b></div></div></div>`; },
+  char() { const p = G.p, s = ST, left = p.statPts;
+    const row = (k, nm, d) => { const bonus = s[k] - p[k]; return `<div class="st"><span>${nm}</span><b>${p[k]}${bonus ? ` <small>(+${bonus})</small>` : ''}</b><button data-act="stat" data-k="${k}" data-n="1" ${left < 1 ? 'disabled' : ''}>+1</button><button data-act="stat" data-k="${k}" data-n="5" ${left < 5 ? 'disabled' : ''}>+5</button><small>${d}</small></div>`; };
+    return `<div class="row"><div class="col"><h3>${esc(p.name)} · Lv ${p.lv} ${CLASSES[p.cls].name}</h3><p class="mut">แต้มสเตตัสคงเหลือ <b class="gold">${left}</b> · เลือกอัปเองได้ (ได้ 5 แต้มต่อเลเวล)</p>
+      ${row('str', 'พลัง (STR)', 'พลังโจมตีกายภาพ (ดาบ ธนู สกิลกายภาพ)')}${row('dex', 'ว่องไว (DEX)', 'ตีไกล · แม่นยำ · ลดเวลาร่ายเวท')}${row('agi', 'คล่องแคล่ว (AGI)', 'ตีไว · หลบหลีก')}${row('int', 'ปัญญา (INT)', 'พลังเวท (ไฟ น้ำแข็ง อาร์เคน ฯลฯ) · MP')}${row('vit', 'อึด (VIT)', 'HP · เกราะ · ฟื้น HP')}
+      <div class="row gap" style="margin-top:8px"><button data-act="autoStatToggle">${p.auto.autoStat ? '✓' : '✗'} ให้ออโต้อัปสเตตัสให้เอง</button><button data-act="statReset">รีเซ็ตสเตตัส (20 เศษวิญญาณ)</button></div></div>
+      <div class="col"><h3>ค่าพลังรวม</h3><div class="kv"><span>โจมตีกายภาพ</span><b>${Math.round(s.ppower)}</b><span>โจมตีเวท</span><b>${Math.round(s.mpower)}</b><span>เกราะ</span><b>${Math.round(s.armor)}</b><span>แม่นยำ</span><b>${Math.round(s.acc)}</b><span>หลบหลีก</span><b>${s.dodge.toFixed(1)}%</b><span>ความเร็วโจมตี</span><b>+${s.aspd.toFixed(0)}%</b><span>ระยะยิง</span><b>${s.ranged ? Math.round(330 + s.rangeBonus) : 'ระยะประชิด'}</b><span>เวลาร่ายเวท</span><b>${Math.round(s.castMul * 100)}%</b><span>คริติคอล</span><b>${s.crit.toFixed(1)}%</b><span>ดูดเลือด</span><b>${s.leech.toFixed(1)}%</b><span>หาทอง</span><b>+${s.gold.toFixed(0)}%</b><span>ความเร็วเดิน</span><b>+${s.speed.toFixed(0)}%</b><span>ไฟ / น้ำแข็ง</span><b>${s.fire} / ${s.cold}</b><span>HP / MP</span><b>${s.maxHp} / ${s.maxMp}</b><span>XP</span><b>${fmt(p.xp)} / ${fmt(xpNeed(p.lv))}</b></div></div></div>`; },
   skills() { const p = G.p, cls = p.cls === 'novice' ? ['novice'] : ['novice', p.cls];
     const card = sk => { const lv = p.skills[sk.id] || 0, lock = p.lv < sk.req, max = sk.random ? SKILL_MAX : SKILL_MAX;
-      return `<div class="sk ${lock ? 'lock' : ''} ${lv ? 'have' : ''}"><canvas width="44" height="44" data-sicon="${sk.id}"></canvas><div class="skt"><b>${esc(sk.name)}</b> <small>${lv}/${max}</small><br><small class="mut">ต้อง Lv ${sk.req} · MP ${sk.mp} · CD ${sk.cd}ว</small><br><small>${skillDesc(sk, Math.max(1, lv))}</small></div>
+      return `<div class="sk ${lock ? 'lock' : ''} ${lv ? 'have' : ''}"><canvas width="44" height="44" data-sicon="${sk.id}"></canvas><div class="skt"><b>${esc(sk.name)}</b> <small>${lv}/${max}</small><br><small class="mut">ต้อง Lv ${sk.req} · MP ${sk.mp} · CD ${sk.cd}ว · ${castBase(sk) ? 'ร่าย ' + (castBase(sk) * ST.castMul).toFixed(2) + 'ว' : 'ไม่ต้องร่าย'}</small><br><small>${skillDesc(sk, Math.max(1, lv))}</small></div>
         <div class="skb">${!lock && lv < max && p.skillPts ? `<button data-act="learn" data-id="${sk.id}">${lv ? 'อัป' : 'เรียน'}</button>` : ''}${lv ? `<span class="hk">${[0, 1, 2, 3, 4, 5].map(i => `<button class="tiny ${p.hotbar[i] === sk.id ? 'on' : ''}" data-act="bind" data-id="${sk.id}" data-i="${i}">${i + 1}</button>`).join('')}</span>` : ''}</div></div>`; };
     let h = `<p class="mut">แต้มสกิลคงเหลือ <b class="gold">${p.skillPts}</b> · สกิลปลดล็อกตามเลเวลตัวละคร · อัปได้สูงสุด ${SKILL_MAX} ขั้น · ปุ่ม 1–6 คือช่องฮอตบาร์</p><div class="tree">`;
     for (const c of cls) h += `<div class="tcol"><h3 style="color:${CLASSES[c].color}">${CLASSES[c].name}</h3>${CLASSES[c].skills.map(card).join('')}</div>`;
@@ -144,14 +146,18 @@ function onPanelClick(e) {
     case 'inv': useInv(i); break; case 'eq': unequip(SLOTS[i]); break;
     case 'sort': p.inv.sort((x, y) => (x.kind > y.kind ? 1 : -1) || ((y.rar || 0) - (x.rar || 0))); break;
     case 'autoPotToggle': p.autoPot = !p.autoPot; break;
-    case 'stat': if (p.statPts > 0) { p[el.dataset.k]++; p.statPts--; ST = stats(p); } break;
+    case 'stat': { const n = Math.min(+el.dataset.n || 1, p.statPts); if (n > 0) { p[el.dataset.k] += n; p.statPts -= n; ST = stats(p); } break; }
+    case 'autoStatToggle': p.auto.autoStat = !p.auto.autoStat; break;
+    case 'statReset': { const B = { str: 6, dex: 5, agi: 5, int: 5, vit: 6 }; let t = 0; for (const k in B) t += Math.max(0, (p[k] == null ? B[k] : p[k]) - B[k]);
+      if (!t) { UI.toast('ยังไม่มีแต้มที่อัปไว้'); break; } if (p.shards < 20) { UI.toast('เศษวิญญาณไม่พอ'); break; }
+      p.shards -= 20; for (const k in B) p[k] = B[k]; p.statPts += t; ST = stats(p); break; }
     case 'learn': { const sk = getSkill(el.dataset.id); if (p.skillPts > 0 && p.lv >= sk.req) { p.skills[sk.id] = (p.skills[sk.id] || 0) + 1; p.skillPts--; if (p.skills[sk.id] === 1 && !p.hotbar.includes(sk.id)) { const j = p.hotbar.indexOf(null); if (j >= 0) p.hotbar[j] = sk.id; } } break; }
     case 'bind': { const id = el.dataset.id; p.hotbar = p.hotbar.map(x => x === id ? null : x); p.hotbar[i] = id; break; }
     case 'reroll': if (p.shards >= 5) { p.shards -= 5; const old = p.rand.pop(); delete p.skills[old.id]; p.hotbar = p.hotbar.map(x => x === old.id ? null : x); grantRandomSkill(); } else UI.toast('เศษวิญญาณไม่พอ'); break;
     case 'resetsk': if (p.shards >= 20) { p.shards -= 20; let t = 0; for (const k in p.skills) t += p.skills[k]; const keepRand = p.rand.map(r => r.id); p.skills = {}; keepRand.forEach(id => p.skills[id] = 1); p.skillPts += t - keepRand.length; p.hotbar = p.hotbar.map(x => keepRand.includes(x) ? x : null); } else UI.toast('เศษวิญญาณไม่พอ'); break;
     case 'setAnchor': p.auto.anchor = { x: p.x, y: p.y }; if (!(p.auto.range > 0)) p.auto.range = 12; break;
     case 'clearAnchor': p.auto.anchor = null; break;
-    case 'autoOn': p.auto.on = !p.auto.on; G.target = null; G.moveTo = null; break;
+    case 'autoOn': G.dialog = null; p.auto.on = !p.auto.on; G.target = null; G.moveTo = null; break;
     case 'mode': p.auto.mode = el.dataset.m; G.target = null; G.moveTo = null; break;
     case 'tab': UI.tab = el.dataset.t; UI.sel = null; break;
     case 'buy': { const it = G.shop[i], pr = buyPrice(it); if (p.gold < pr) { UI.toast('ทองไม่พอ'); break; } const copy = it.kind === 'gear' ? it : { kind: it.kind, id: it.id, n: 1 }; if (!addItem(p, copy)) break; p.gold -= pr; if (!it.inf) G.shop.splice(i, 1); note('ซื้อ ' + itemName(copy) + ' ' + fmt(pr) + ' ทอง', '#f2d24b'); break; }
