@@ -86,15 +86,58 @@ function loop(t) {
   requestAnimationFrame(loop);
 }
 function fit() { const g = $('#game'), s = Math.min(innerWidth / W, innerHeight / H); g.style.transform = `scale(${s})`; g.style.left = Math.max(0, (innerWidth - W * s) / 2) + 'px'; g.style.top = Math.max(0, (innerHeight - H * s) / 2) + 'px'; }
-function drawStartPreview() {
-  const c = $('#preview').getContext('2d'); c.imageSmoothingEnabled = false; const names = [['novice', 'นักผจญภัย'], ['mage', 'จอมเวท'], ['ranger', 'เรนเจอร์'], ['knight', 'อัศวิน']];
-  c.clearRect(0, 0, 640, 200); names.forEach(([l, n], i) => { const s = heroSprite(l, 0, 0, 0); c.drawImage(s, 20 + i * 155, 0, s.width * 1.7, s.height * 1.7); c.font = '18px Pridi, serif'; c.fillStyle = i ? '#9a8a6a' : '#e8d090'; c.textAlign = 'center'; c.fillText(n, 20 + i * 155 + s.width * .85, 192); });
+// ===== เลือกตัวละคร / สร้างตัวละคร =====
+// ตัวละครแต่ละตัว = บัญชีบนเซิร์ฟเวอร์ (ชื่อ + รหัสผ่าน) · เครื่องนี้จำรายการ + โทเคนเข้าเกมไว้ให้กดเล่นต่อได้เลย
+const ROSTER_KEY = 'dl_roster_v1', ROSTER_MAX = 4;
+function loadRoster() { try { const r = JSON.parse(localStorage.getItem(ROSTER_KEY) || '[]'); return Array.isArray(r) ? r.filter(x => x && typeof x.name === 'string').slice(0, ROSTER_MAX) : []; } catch (e) { return []; } }
+function saveRoster(r) { try { localStorage.setItem(ROSTER_KEY, JSON.stringify(r.slice(0, ROSTER_MAX))); } catch (e) { } }
+function rosterUpsert(name, token, p, quiet) {
+  const r = loadRoster(), k = name.toLowerCase(); let e = r.find(x => x.name.toLowerCase() === k);
+  const lv = p ? (+p.lv || 1) : null, cls = p ? String(p.cls || 'novice') : null;
+  if (!e) { if (r.length >= ROSTER_MAX) { r.sort((a, b) => a.ts - b.ts); r.shift(); } r.push({ name, token, lv: lv || 1, cls: cls || 'novice', ts: Date.now() }); }
+  else { if (quiet && e.token === token && (lv == null || (e.lv === lv && e.cls === cls))) return; e.token = token; if (lv != null) { e.lv = lv; e.cls = cls; } e.ts = Date.now(); }
+  saveRoster(r);
+}
+function rosterClearToken(name) { const r = loadRoster(), e = r.find(x => x.name.toLowerCase() === String(name).toLowerCase()); if (e) { e.token = null; saveRoster(r); } }
+function showView(v) { $('#selView').hidden = v !== 'sel'; $('#createView').hidden = v !== 'create'; }
+function openCreate(mode, name) {
+  showView('create'); loginMsg('');
+  $('#cvTitle').textContent = mode === 'new' ? 'สร้างตัวละครใหม่' : (name ? 'ใส่รหัสผ่านของ ' + name : 'เข้าสู่ระบบด้วยชื่อเดิม');
+  $('#login').textContent = mode === 'new' ? 'สร้างตัวละคร & เข้าเกม' : 'เข้าสู่เกม';
+  $('#pname').value = name || ''; $('#ppass').value = ''; setTimeout(() => (name ? $('#ppass') : $('#pname')).focus(), 30);
+}
+function enterChar(e) {
+  if (!e.token) return openCreate('login', e.name);
+  if (!NET.online) return loginMsg('ยังเชื่อมต่อเซิร์ฟเวอร์ไม่ได้ · ลองใหม่อีกครั้ง หรือเลือก "เล่นออฟไลน์"', true);
+  NET.pending = 'resume'; NET.resumeName = e.name; loginMsg('กำลังเข้าเกมในชื่อ ' + e.name + '…'); nsend({ t: 'resume', name: e.name, token: e.token });
+}
+function renderRoster() {
+  const box = $('#roster'); if (!box) return;
+  const s = loadSession(); if (s && s.name && !loadRoster().some(x => x.name.toLowerCase() === s.name.toLowerCase())) rosterUpsert(s.name, s.token, null); // ย้ายเซสชันเดิมเข้ารายการ
+  const r = loadRoster(); box.innerHTML = '';
+  for (let i = 0; i < ROSTER_MAX; i++) {
+    const e = r[i], d = document.createElement('div');
+    if (!e) { d.className = 'slot empty'; d.innerHTML = '<div class="plus">＋</div><div>สร้างตัวละครใหม่</div>'; d.onclick = () => openCreate('new'); box.appendChild(d); continue; }
+    d.className = 'slot'; const cls = CLASSES[e.cls] ? e.cls : 'novice';
+    const cv = document.createElement('canvas'); cv.width = 96; cv.height = 104; const c = cv.getContext('2d'); c.imageSmoothingEnabled = false;
+    try { const sp = heroSprite(cls, 0, 0, 0), k = Math.min(96 / sp.width, 104 / sp.height); c.drawImage(sp, (96 - sp.width * k) / 2, 104 - sp.height * k, sp.width * k, sp.height * k); } catch (x) { }
+    const nm = document.createElement('div'); nm.className = 'nm'; nm.textContent = e.name;
+    const lv = document.createElement('div'); lv.className = 'mut'; lv.textContent = 'Lv ' + (e.lv || 1) + ' · ' + CLASSES[cls].name;
+    const go = document.createElement('button'); go.className = 'go'; go.textContent = e.token ? 'เข้าเกม' : 'ใส่รหัสผ่าน';
+    const del = document.createElement('button'); del.className = 'del'; del.textContent = '✕'; del.title = 'ลบออกจากรายการในเครื่องนี้';
+    del.onclick = ev => { ev.stopPropagation(); if (confirm('ลบ "' + e.name + '" ออกจากรายการในเครื่องนี้?\n(ตัวละครบนเซิร์ฟเวอร์ยังอยู่ · เข้าใหม่ได้ด้วยชื่อ + รหัสผ่าน)')) { saveRoster(loadRoster().filter(x => x.name !== e.name)); renderRoster(); } };
+    go.onclick = ev => { ev.stopPropagation(); enterChar(e); }; d.onclick = () => enterChar(e);
+    d.append(cv, nm, lv, go, del); box.appendChild(d);
+  }
 }
 function boot() {
-  initRender(); initSprites(); bindInput(); fit(); addEventListener('resize', fit); drawStartPreview();
+  initRender(); initSprites(); bindInput(); fit(); addEventListener('resize', fit); renderRoster();
   // ออนไลน์: ล็อกอิน (ชื่อใหม่ = สมัครอัตโนมัติ) · ออฟไลน์: เซฟในเบราว์เซอร์
   $('#login').onclick = netLogin; $('#ppass').addEventListener('keydown', e => { if (e.key === 'Enter') netLogin(); });
-  $('#offline').onclick = () => { const sv = loadSave(); if (sv && confirm('พบเซฟออฟไลน์ของ ' + sv.p.name + ' Lv ' + sv.p.lv + ' · เล่นต่อจากเซฟนี้?')) return startFrom(sv); const n = ($('#pname').value || '').trim().slice(0, 16) || 'ผู้เดินทาง'; startFrom(null); G.p.name = n; };
+  $('#pname').addEventListener('keydown', e => { if (e.key === 'Enter') $('#ppass').focus(); });
+  $('#toLogin').onclick = () => openCreate('login'); $('#back').onclick = () => { showView('sel'); loginMsg(''); };
+  $('#switchChar').onclick = () => { saveGame(); UI.toast('บันทึกแล้ว · กำลังกลับไปหน้าเลือกตัวละคร…'); setTimeout(() => location.reload(), 600); };
+  $('#offline').onclick = () => { const sv = loadSave(); if (sv && confirm('พบเซฟออฟไลน์ของ ' + sv.p.name + ' Lv ' + sv.p.lv + ' · เล่นต่อจากเซฟนี้?')) return startFrom(sv); const n = (prompt('ตั้งชื่อตัวละคร (โหมดออฟไลน์)', 'ผู้เดินทาง') || 'ผู้เดินทาง').trim().slice(0, 16) || 'ผู้เดินทาง'; startFrom(null); G.p.name = n; };
   addEventListener('beforeunload', saveGame); addEventListener('pagehide', saveGame);
   initNet(); requestAnimationFrame(loop);
 }
