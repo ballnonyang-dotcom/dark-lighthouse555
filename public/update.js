@@ -110,7 +110,11 @@ function tickWorld(dt) {
 function bestZoneFor(lv) { let z = ZONES[1]; for (const zz of ZONES) if (!zz.safe && !zz.dungeon && zz.lv[0] <= lv) z = zz; return z; }
 function nearestMon(filter, r) { let b = null, bd = r; for (const m of G.mons) if (m.alive && !(m.ign > G.t) && (!filter || filter(m))) { const d = dist(m, G.p); if (d < bd) { bd = d; b = m; } } return b; }
 function zoneCenter(z) { return { x: (z.x + z.w / 2) * TILE, y: (z.y + z.h / 2) * TILE }; }
-function autoFight(filter) {
+// วงล่า: คืนค่า true ถ้ามอนอยู่ในรัศมีที่ตั้งไว้ (หรือไม่ได้จำกัดวง)
+function rangeOn() { const a = G.p.auto; return a.mode === 'fight' && a.range > 0 && a.anchor && !inTown(); }
+function inRange(m) { const a = G.p.auto; return !rangeOn() || dist(m, a.anchor) <= a.range * TILE; }
+function autoFight(filter0) {
+  const filter = rangeOn() ? (m => (inRange(m) || m.state === 'chase') && (!filter0 || filter0(m))) : filter0;
   const p = G.p; let m = G.target && G.target.alive && !(G.target.ign > G.t) && (!filter || filter(G.target)) ? G.target : nearestMon(filter, 700);
   if (!m) return false; G.target = m;
   const rng = ST.ranged ? 330 : 58 + (m.boss ? 26 : 0);
@@ -130,6 +134,10 @@ function autoPlay(dt) {
   if (lowHp) { G.autoState = 'พักฟื้นในหมู่บ้าน'; return; }
   // มอนที่ไล่เรามาอยู่แล้ว ต้องสู้ก่อน
   const aggro = nearestMon(m => m.state === 'chase', 260); if (aggro && !(G.target && G.target.alive)) G.target = aggro;
+  if (mode === 'fight' && p.auto.range > 0 && !p.auto.anchor && !inTown()) p.auto.anchor = { x: p.x, y: p.y }; // ปักจุดอัตโนมัติเมื่อออกนอกเมือง
+  if (mode === 'fight' && rangeOn()) { const z = bestZoneFor(p.lv), an = p.auto.anchor; G.autoState = 'ล่าในวง ' + p.auto.range + ' ช่อง';
+    if (!autoFight(m => m.grp.zone === z.id && !m.boss)) { if (dist(p, an) > 60) goTo(an.x, an.y); else { G.moveTo = null; G.path = []; G.autoState = 'รอมอนเกิดในวง'; } }
+    return; }
   if (mode === 'fight') { const z = bestZoneFor(p.lv); G.autoState = 'ต่อสู้ใน ' + z.name;
     if (!autoFight(m => m.grp.zone === z.id && !m.boss || m.state === 'chase')) goTo(...Object.values(nearGroup(z)));
     return; }
