@@ -7,9 +7,9 @@ const fmt = n => Math.floor(n).toLocaleString('en-US');
 
 function newPlayer(name, look) {
   const t = ZONES[0];
-  return { name, look, cls: 'novice', lv: 1, xp: 0, x: 20 * TILE, y: 55 * TILE, dir: 1, str: 6, dex: 5, int: 5, vit: 6, statPts: 0, skillPts: 1,
+  return { name, look, cls: 'novice', lv: 1, xp: 0, x: 20 * TILE, y: 55 * TILE, dir: 1, str: 6, dex: 5, agi: 5, int: 5, vit: 6, statPts: 0, skillPts: 1,
     skills: { n1: 1 }, rand: [], hotbar: ['n1', null, null, null, null, null], equip: {}, inv: [], gold: 100, shards: 0,
-    quest: { idx: 0, prog: 0, done: [] }, kills: {}, buffs: [], cds: {}, hp: 1, mp: 1, auto: { on: false, mode: 'quest', potHp: 35, potMp: 20 }, potSlot: ['hp1', 'mp1'] };
+    quest: { idx: 0, prog: 0, done: [] }, kills: {}, buffs: [], cds: {}, hp: 1, mp: 1, auto: { on: false, mode: 'quest', potHp: 35, potMp: 20, range: 0, anchor: null, autoStat: false }, potSlot: ['hp1', 'mp1'] };
 }
 function newGame(name, look) {
   const p = newPlayer(name, look);
@@ -79,7 +79,8 @@ function runeword(it) {
 
 // ---------- สเตตัส ----------
 function stats(p) {
-  const s = { str: p.str, dex: p.dex, int: p.int, vit: p.vit, hp: 0, mp: 0, atk: 0, atkP: 0, def: 0, crit: 5, leech: 0, gold: 0, speed: 0, fire: 0, cold: 0, wdmg: 3 };
+  if (p.agi == null) p.agi = 5;
+  const s = { str: p.str, dex: p.dex, agi: p.agi, int: p.int, vit: p.vit, hp: 0, mp: 0, atk: 0, atkP: 0, def: 0, crit: 5, leech: 0, gold: 0, speed: 0, fire: 0, cold: 0, wdmg: 3 };
   const add = o => { for (const k in o) s[k] = (s[k] || 0) + o[k]; };
   for (const sl of SLOTS) { const it = p.equip[sl]; if (!it) continue;
     const pm = 1 + it.plus * .08; if (it.dmg) s.wdmg = it.dmg * pm; if (it.def) s.def += it.def * pm; add(it.aff);
@@ -88,9 +89,15 @@ function stats(p) {
   for (const b of p.buffs) add(b.s);
   const main = CLASSES[p.cls].stat;
   s.maxHp = Math.round(70 + p.lv * 12 + s.vit * 11 + s.hp); s.maxMp = Math.round(25 + p.lv * 3 + s.int * 5 + s.mp);
-  s.power = (s.wdmg + s[main] * 1.4 + s.atk + p.lv) * (1 + s.atkP / 100);
-  s.armor = s.def + s.dex * .3 + p.lv; s.moveSpd = 190 * (1 + s.speed / 100);
+  // STR = กายภาพ · INT = เวท · DEX = ตีไกล/แม่นยำ/ลดเวลาร่าย · AGI = ตีไว/หลบ · VIT = HP/เกราะ
+  const base = s.wdmg + s.atk + p.lv, mul = 1 + s.atkP / 100;
+  s.ppower = (base + s.str * (main === 'str' ? 1.4 : .8) + s.dex * (main === 'dex' ? 1.4 : .3) + (main === 'int' ? s.int * .6 : 0)) * mul;
+  s.mpower = (base + s.int * (main === 'int' ? 1.4 : .9) + (main !== 'int' ? s[main] * .6 : 0)) * mul;
+  s.power = main === 'int' ? s.mpower : s.ppower;
+  s.armor = s.def + s.dex * .3 + p.lv + s.vit * .25; s.moveSpd = 190 * (1 + s.speed / 100);
   s.ranged = p.equip.weapon && (p.equip.weapon.base === 'bow' || p.equip.weapon.base === 'staff');
+  s.aspd = s.agi * .8; s.dodge = Math.min(45, s.agi * .35 + s.dex * .05); s.acc = 70 + s.dex * 1.2 + p.lv;
+  s.castMul = clamp(1 - s.dex * .006, .35, 1); s.rangeBonus = s.ranged ? Math.min(170, s.dex * 2.5) : 0;
   s.hp = s.maxHp; s.mp = s.maxMp; return s;
 }
 let ST = null; // cache ต่อเฟรม
@@ -125,6 +132,8 @@ function respawnTick(dt) {
 // ---------- ต่อสู้ ----------
 function dmgToMon(m, raw, el, opt) {
   if (!m.alive) return;
+  if (!(opt && opt.noMiss)) { const eva = 30 + m.lv * 2 + (m.boss ? 15 : 0), hc = clamp(.8 + (ST.acc - eva) / 250, .55, .97); // ความแม่นยำ (DEX)
+    if (Math.random() > hc) { floatText(m.x, m.y - 40, 'พลาด', '#9a9a9a'); if (m.state === 'idle') m.state = 'chase'; return; } }
   const s = ST; let crit = Math.random() * 100 < s.crit; let d = raw * (crit ? 1.9 : 1);
   if (el === 'fire') d += s.fire; if (el === 'cold') d += s.cold;
   d = Math.max(1, Math.round(d * 100 / (100 + m.def) * rnd(.9, 1.1)));
@@ -171,12 +180,13 @@ function pickupTick(dt) {
       if (ok) G.drops.splice(i, 1); } }
 }
 function hurtPlayer(raw, from) {
-  const p = G.p; if (p.dead) return; const d = Math.max(1, Math.round(raw * 100 / (100 + ST.armor) * rnd(.85, 1.15)));
+  const p = G.p; if (p.dead) return; if (from !== 'aoe' && Math.random() * 100 < ST.dodge) { floatText(p.x, p.y - 50, 'หลบ!', '#9fe0ff'); return; } // หลบหลีก (AGI)
+  const d = Math.max(1, Math.round(raw * 100 / (100 + ST.armor) * rnd(.85, 1.15)));
   p.hp -= d; p.hurt = .15; floatText(p.x, p.y - 50, '-' + d, '#ff4a4a'); if (d > ST.maxHp * .12) G.shake = Math.max(G.shake || 0, 5);
   if (p.hp <= 0) die();
 }
 function die() {
-  const p = G.p; p.dead = 3; G.deaths = (G.deaths || []); G.deaths.push((G.zone ? G.zone.id : -1) + ':' + (G.target ? G.target.type + (G.target.boss ? 'B' : '') : '-') + ':L' + p.lv); const loss = Math.floor(p.gold * .1); p.gold -= loss; note('คุณล้มลง… เสียทอง ' + fmt(loss), '#ff4a4a');
+  const p = G.p; p.dead = 3; p.casting = null; G.deaths = (G.deaths || []); G.deaths.push((G.zone ? G.zone.id : -1) + ':' + (G.target ? G.target.type + (G.target.boss ? 'B' : '') : '-') + ':L' + p.lv); const loss = Math.floor(p.gold * .1); p.gold -= loss; note('คุณล้มลง… เสียทอง ' + fmt(loss), '#ff4a4a');
   G.target = null; G.moveTo = null; G.path = [];
 }
 function gainXp(x) {
@@ -197,10 +207,10 @@ function getSkill(id) { return allSkills(G.p).find(s => s.id === id); }
 
 // ---------- ร่ายสกิล ----------
 function basicAttack(tx, ty) {
-  const p = G.p; if (p.cds._atk > 0) return; p.cds._atk = .55 / (1 + ST.speed / 200); p.atkAnim = .2; p.dir = tx < p.x ? -1 : 1;
+  const p = G.p; if (p.casting || p.cds._atk > 0) return; p.cds._atk = .55 / (1 + ST.speed / 200 + ST.aspd / 100); p.atkAnim = .2; p.dir = tx < p.x ? -1 : 1;
   const el = CLASSES[p.cls].stat === 'int' ? 'arcane' : 'phys';
-  if (ST.ranged) shoot(p.x, p.y - 20, tx, ty, ST.power, el, { spd: 560, life: .7 });
-  else meleeArc(tx, ty, ST.power, 1, el, 70);
+  if (ST.ranged) shoot(p.x, p.y - 20, tx, ty, powerOf(el), el, { spd: 560, life: .7 + ST.rangeBonus / 560 });
+  else meleeArc(tx, ty, powerOf(el), 1, el, 70);
 }
 function meleeArc(tx, ty, dmg, hits, el, rng, opt) {
   const p = G.p, a = Math.atan2(ty - p.y, tx - p.x);
@@ -214,13 +224,32 @@ function shoot(x, y, tx, ty, dmg, el, o) {
 function castSkill(id, tx, ty) {
   const p = G.p, sk = getSkill(id); if (!sk || p.dead) return false; const lv = p.skills[id] || 0;
   if (lv < 1) { note('ยังไม่ได้เรียนสกิลนี้', '#aaa'); return false; }
+  if (p.casting) return false;
   if (p.cds[id] > 0) return false; if (p.mp < sk.mp) { note('มานาไม่พอ', '#5a8aff'); return false; }
+  const ct = castTimeOf(sk);
+  if (ct > .05) { p.casting = { id, t: 0, dur: ct, tx, ty, tgt: G.target && G.target.alive ? G.target : null, name: sk.name }; p.dir = tx < p.x ? -1 : 1; p.castAnim = ct; return true; } // เริ่มร่าย: แสดงหลอดร่ายเวท
+  return releaseSkill(id, tx, ty);
+}
+// เวลาร่ายพื้นฐานตามประเภทสกิล (DEX ช่วยลดเวลา)
+const CAST = { melee: 0, dash: 0, buff: .6, heal: .9, proj: .5, multi: .75, aoe: 1, nova: .8 };
+const MAGIC_EL = ['fire', 'cold', 'arcane', 'bolt', 'shadow', 'holy'];
+function powerOf(el) { return MAGIC_EL.includes(el) ? ST.mpower : ST.ppower; }
+function castBase(sk) { return sk.ct != null ? sk.ct : (CAST[sk.t] || 0); }
+function castTimeOf(sk) { return castBase(sk) * ST.castMul; }
+function cancelCast() { const p = G.p; if (p.casting) { p.casting = null; p.castAnim = 0; note('ยกเลิกการร่าย', '#aaa'); } }
+function tickCast(dt) {
+  const p = G.p, c = p.casting; if (!c) return; c.t += dt; p.castAnim = .3; p.moving = false;
+  if (c.tgt && c.tgt.alive) { c.tx = c.tgt.x; c.ty = c.tgt.y - 10; } p.dir = c.tx < p.x ? -1 : 1;
+  if (c.t >= c.dur) { p.casting = null; const sk = getSkill(c.id); if (!sk || p.dead) return; if (p.mp < sk.mp) { note('มานาไม่พอ', '#5a8aff'); return; } releaseSkill(c.id, c.tx, c.ty); }
+}
+function releaseSkill(id, tx, ty) {
+  const p = G.p, sk = getSkill(id); if (!sk || p.dead) return false; const lv = p.skills[id] || 0;
   p.mp -= sk.mp; p.cds[id] = sk.cd; p.atkAnim = .22; p.dir = tx < p.x ? -1 : 1; if (sk.t !== 'melee') { p.castAnim = .4; p.atkAnim = 0; }
-  const dmg = ST.power * (sk.m + sk.ml * (lv - 1)), o = { slow: sk.slow, dot: sk.dot };
+  const dmg = powerOf(sk.el) * (sk.m + sk.ml * (lv - 1)), o = { slow: sk.slow, dot: sk.dot };
   switch (sk.t) {
     case 'melee': meleeArc(tx, ty, dmg, sk.hits || 1, sk.el, 80, o); break;
-    case 'proj': shoot(p.x, p.y - 20, tx, ty, dmg, sk.el, { spd: 600, life: .9, pierce: sk.pierce || 0, r: 10, ...o }); break;
-    case 'multi': for (let i = 0; i < sk.n; i++) shoot(p.x, p.y - 20, tx, ty, dmg, sk.el, { spd: 600, life: .8, off: (i - (sk.n - 1) / 2) * .17, ...o }); break;
+    case 'proj': shoot(p.x, p.y - 20, tx, ty, dmg, sk.el, { spd: 600, life: .9 + ST.rangeBonus / 600, pierce: sk.pierce || 0, r: 10, ...o }); break;
+    case 'multi': for (let i = 0; i < sk.n; i++) shoot(p.x, p.y - 20, tx, ty, dmg, sk.el, { spd: 600, life: .8 + ST.rangeBonus / 600, off: (i - (sk.n - 1) / 2) * .17, ...o }); break;
     case 'aoe': G.fx.push({ k: 'mark', x: tx, y: ty, r: sk.r, t: 0, life: .5, c: EL_COLOR[sk.el], then: () => { fxBurst(tx, ty, EL_COLOR[sk.el], 14); playFx('burst', sk.el, tx, ty + 8, { net: 1, s: sk.r / 72, shake: 6 }); G.fx.push({ k: 'boom', x: tx, y: ty, r: sk.r, t: 0, life: .35, c: EL_COLOR[sk.el] }); for (const m of G.mons) if (m.alive && dist(m, { x: tx, y: ty }) < sk.r) dmgToMon(m, dmg, sk.el, o); } }); break;
     case 'nova': playFx('nova', sk.el, p.x, p.y + 4, { net: 1, s: sk.r / 105, shake: 5 }); G.fx.push({ k: 'boom', x: p.x, y: p.y, r: sk.r, t: 0, life: .35, c: EL_COLOR[sk.el] }); for (const m of G.mons) if (m.alive && dist(m, p) < sk.r) dmgToMon(m, dmg, sk.el, o); break;
     case 'buff': { const s = {}; for (const k in sk.buff) s[k] = sk.buff[k] + (sk.bl || 0) * (lv - 1); p.buffs = p.buffs.filter(b => b.id !== id); p.buffs.push({ id, s, t: sk.dur, name: sk.name }); playFx('buff', sk.el, p.x, p.y + 6, { net: 1, s: .5, follow: p }); break; }
