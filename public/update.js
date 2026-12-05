@@ -38,18 +38,20 @@ function update(dt) {
   for (const k in p.cds) p.cds[k] = Math.max(0, p.cds[k] - dt);
   p.buffs = p.buffs.filter(b => (b.t -= dt) > 0);
   if (p.dead) { p.dead -= dt; if (p.dead <= 0) { p.dead = 0; p.x = 20 * TILE; p.y = 55 * TILE; p.hp = ST.maxHp; p.mp = ST.maxMp; note('ฟื้นคืนชีพที่หมู่บ้าน', '#ccc'); } return tickWorld(dt); }
-  p.hp = Math.min(ST.maxHp, p.hp + ST.maxHp * .008 * dt * (inTown() ? 6 : 1)); p.mp = Math.min(ST.maxMp, p.mp + ST.maxMp * .02 * dt * (inTown() ? 4 : 1));
+  p.hp = Math.min(ST.maxHp, p.hp + ST.maxHp * .008 * (1 + ST.vit / 100) * dt * (inTown() ? 6 : 1)); p.mp = Math.min(ST.maxMp, p.mp + ST.maxMp * .02 * (1 + ST.int / 100) * dt * (inTown() ? 4 : 1));
   p.atkAnim = Math.max(0, (p.atkAnim || 0) - dt); p.castAnim = Math.max(0, (p.castAnim || 0) - dt); portalTick(dt); p.hurt = Math.max(0, (p.hurt || 0) - dt);
   // โซนปัจจุบัน
   const z = zoneAt((p.x / TILE) | 0, (p.y / TILE) | 0); if (z && z !== G.zone) { G.zone = z; UI.zoneBanner(z); questEvent('reach', z.id); }
   // ควบคุมด้วยคีย์บอร์ด
   let kx = (KEYS.d || KEYS.arrowright ? 1 : 0) - (KEYS.a || KEYS.arrowleft ? 1 : 0), ky = (KEYS.s || KEYS.arrowdown ? 1 : 0) - (KEYS.w || KEYS.arrowup ? 1 : 0);
   p.moving = false;
-  if (kx || ky) { const l = Math.hypot(kx, ky); stepMove(p, p.x + kx / l * 50, p.y + ky / l * 50, ST.moveSpd, dt); G.moveTo = null; G.target = null; p.moving = true; p.manualT = 1.5; }
+  if (kx || ky) { if (p.casting) cancelCast(); const l = Math.hypot(kx, ky); stepMove(p, p.x + kx / l * 50, p.y + ky / l * 50, ST.moveSpd, dt); G.moveTo = null; G.target = null; p.moving = true; p.manualT = 1.5; }
+  else if (p.casting) { p.manualT = Math.max(0, (p.manualT || 0) - dt); tickCast(dt); } // ระหว่างร่ายเวทยืนนิ่ง
   else {
     p.manualT = Math.max(0, (p.manualT || 0) - dt);
+    if (p.auto.on && !p.manualT && G.dialog) G.autoState = 'หยุดชั่วคราว: ปิดหน้าต่างคุย/ร้านก่อน';
     if (p.auto.on && !p.manualT && !G.dialog) { autoPlay(dt); stuckCheck(dt); }
-    if (G.target && G.target.alive) { const tg = G.target, rng = ST.ranged ? 330 : 58 + (tg.boss ? 26 : 0);
+    if (G.target && G.target.alive) { const tg = G.target, rng = atkRange(tg);
       if (dist(p, tg) > rng || (ST.ranged && !lineClear(p, tg))) { goTo(tg.x, tg.y); } else { G.moveTo = null; G.path = []; if (!p.auto.on) basicAttack(tg.x, tg.y - 10); } }
     else if (G.target) G.target = null;
     if (G.moveTo && G.path.length) { const wp = G.path[0]; if (stepMove(p, wp.x, wp.y, ST.moveSpd, dt) || dist(p, wp) < 10) G.path.shift(); p.moving = true; if (!G.path.length) G.moveTo = null; }
@@ -71,7 +73,7 @@ function tickWorld(dt) {
   // มอนสเตอร์ AI
   for (const m of G.mons) {
     if (!m.alive) continue; m.anim += dt * (m.state === 'chase' ? 8 : 3); m.hit = Math.max(0, m.hit - dt); m.cd -= dt; m.skA = Math.max(0, (m.skA || 0) - dt);
-    if (m.dot > 0) { m.dot -= dt; m.dotT = (m.dotT || 0) - dt; if (m.dotT <= 0) { m.dotT = .5; dmgToMon(m, ST.power * .12, 'poison'); if (!m.alive) continue; } }
+    if (m.dot > 0) { m.dot -= dt; m.dotT = (m.dotT || 0) - dt; if (m.dotT <= 0) { m.dotT = .5; dmgToMon(m, ST.power * .12, 'poison', { noMiss: 1 }); if (!m.alive) continue; } }
     const spd = m.spd * (m.slow > 0 ? .5 : 1); if (m.slow > 0) m.slow -= dt;
     const dp = dist(m, p), dh = dist(m, m.home);
     if (m.state === 'idle') { if (!p.dead && dp < (m.boss ? 260 : 200) && !inTown()) m.state = 'chase';
@@ -97,7 +99,7 @@ function tickWorld(dt) {
     if (dead) { G.proj.splice(i, 1); fxBurst(b.x, b.y, EL_COLOR[b.el] || '#c8f', 3); playFx('hit', b.el, b.x, b.y + 8, { s: .6 }); } }
   // เอฟเฟกต์
   for (let i = G.fx.length - 1; i >= 0; i--) { const f = G.fx[i]; f.t += dt; if (f.vx !== undefined) { f.x += f.vx * dt; f.y += f.vy * dt; f.vy += 300 * dt; }
-    if (f.t >= f.life) { if (f.then) f.then(); if (f.hurt && !p.dead && Math.hypot(p.x - f.hurt.x, p.y - f.hurt.y) < f.hurt.r) hurtPlayer(f.hurt.d); G.fx.splice(i, 1); } }
+    if (f.t >= f.life) { if (f.then) f.then(); if (f.hurt && !p.dead && Math.hypot(p.x - f.hurt.x, p.y - f.hurt.y) < f.hurt.r) hurtPlayer(f.hurt.d, 'aoe'); G.fx.splice(i, 1); } }
   for (let i = G.texts.length - 1; i >= 0; i--) { const t = G.texts[i]; t.life -= dt; t.y -= 40 * dt; if (t.life <= 0) G.texts.splice(i, 1); }
   for (const m of G.msg) m.life -= dt; G.msg = G.msg.filter(m => m.life > 0);
   for (let i = G.delay.length - 1; i >= 0; i--) { const d = G.delay[i]; d.t -= dt; if (d.t <= 0) { G.delay.splice(i, 1); d.f(); } }
@@ -113,11 +115,13 @@ function zoneCenter(z) { return { x: (z.x + z.w / 2) * TILE, y: (z.y + z.h / 2) 
 // วงล่า: คืนค่า true ถ้ามอนอยู่ในรัศมีที่ตั้งไว้ (หรือไม่ได้จำกัดวง)
 function rangeOn() { const a = G.p.auto; return a.mode === 'fight' && a.range > 0 && a.anchor && !inTown(); }
 function inRange(m) { const a = G.p.auto; return !rangeOn() || dist(m, a.anchor) <= a.range * TILE; }
+function atkRange(m) { return ST.ranged ? 330 + (ST.rangeBonus || 0) : 58 + (m && m.boss ? 26 : 0); }
 function autoFight(filter0) {
+  if (G.p.casting) return true; // กำลังร่ายเวทอยู่
   const filter = rangeOn() ? (m => (inRange(m) || m.state === 'chase') && (!filter0 || filter0(m))) : filter0;
   const p = G.p; let m = G.target && G.target.alive && !(G.target.ign > G.t) && (!filter || filter(G.target)) ? G.target : nearestMon(filter, 700);
   if (!m) return false; G.target = m;
-  const rng = ST.ranged ? 330 : 58 + (m.boss ? 26 : 0);
+  const rng = atkRange(m);
   if (dist(p, m) <= rng + 30) { // หมุนสกิลในฮอตบาร์
     for (const id of p.hotbar) { if (!id) continue; const sk = getSkill(id); if (!sk || !p.skills[id] || p.cds[id] > 0 || p.mp < sk.mp) continue;
       if (sk.t === 'heal' && p.hp > ST.maxHp * .6) continue; if (sk.t === 'buff' && p.buffs.some(b => b.id === id)) continue; if (sk.t === 'dash') continue;
@@ -128,7 +132,7 @@ function autoFight(filter0) {
   return true;
 }
 function autoPlay(dt) {
-  if (G.p.statPts > 0) { const ms = CLASSES[G.p.cls].stat; while (G.p.statPts > 0) { G.p[G.p.statPts % 5 < 2 ? 'vit' : ms]++; G.p.statPts--; } }
+  if (G.p.statPts > 0 && G.p.auto.autoStat) { const ms = CLASSES[G.p.cls].stat; while (G.p.statPts > 0) { G.p[G.p.statPts % 5 < 2 ? 'vit' : ms]++; G.p.statPts--; } }
   const p = G.p, mode = p.auto.mode, lowHp = p.hp < ST.maxHp * .25 && !POTIONS.some(x => x.hp && countItem(p, 'potion', x.id));
   if (lowHp && !inTown()) { G.target = null; goTo(20 * TILE, 55 * TILE); G.autoState = 'หนีกลับหมู่บ้าน (ยาหมด)'; return; }
   if (lowHp) { G.autoState = 'พักฟื้นในหมู่บ้าน'; return; }
