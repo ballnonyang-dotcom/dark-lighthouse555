@@ -19,6 +19,8 @@ function render() {
   ctx.font = '12px Pridi, serif'; ctx.textAlign = 'center';
   for (const d of G.drops) if (vis(d.x, d.y, 40)) { const x = d.x - cam.x, y = d.y - cam.y - Math.max(0, .3 - d.t) * 60; drawDropIcon(ctx, d.it, x, y);
     if (d.it.kind === 'gear' || d.it.kind === 'rune') { const nm = itemName(d.it); ctx.fillStyle = 'rgba(0,0,0,.7)'; const w = ctx.measureText(nm).width + 8; ctx.fillRect(x - w / 2, y - 26, w, 15); ctx.fillStyle = itemColor(d.it); ctx.fillText(nm, x, y - 14); } }
+  // วงล่าออโต้
+  if (p.auto.on && typeof rangeOn === 'function' && rangeOn()) { const a = p.auto.anchor; ctx.save(); ctx.strokeStyle = 'rgba(255,216,138,.8)'; ctx.lineWidth = 2; ctx.setLineDash([10, 8]); ctx.beginPath(); ctx.ellipse(a.x - cam.x, a.y - cam.y, p.auto.range * TILE, p.auto.range * TILE * .75, 0, 0, 7); ctx.stroke(); ctx.fillStyle = 'rgba(255,216,138,.06)'; ctx.fill(); ctx.restore(); }
   // ไฟฉายและวัตถุแบบเรียงตาม y
   const ents = [];
   for (const d of MAP.deco) if (vis(d.x, d.y, 90)) ents.push({ y: d.y, f: () => drawDeco(ctx, d, d.x - cam.x, d.y - cam.y, G.t) });
