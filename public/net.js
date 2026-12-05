@@ -18,7 +18,7 @@ function connect(url) {
   NET.ws = ws;
   ws.onopen = () => { NET.online = true; NET.retry = 0; NET.status = 'เชื่อมต่อแล้ว'; setNet(); loginMsg('');
     if (NET.logged && NET.session) nsend({ t: 'resume', name: NET.session.name, token: NET.session.token }); // ต่อใหม่ระหว่างเล่น
-    else if (NET.session) { const b = $('#cont'); b.hidden = false; b.textContent = 'เล่นต่อ: ' + NET.session.name; b.onclick = () => { NET.pending = 'resume'; nsend({ t: 'resume', name: NET.session.name, token: NET.session.token }); }; } };
+    else if (typeof renderRoster === 'function') renderRoster(); };
   ws.onmessage = ev => { let m; try { m = JSON.parse(ev.data); } catch (e) { return; } onNet(m); };
   ws.onclose = () => { const was = NET.online; NET.online = false; NET.ws = null;
     if (NET.kicked) { NET.status = 'ถูกตัดการเชื่อมต่อ'; setNet(); return; }
@@ -38,10 +38,10 @@ function netLogin() {
 
 function onNet(m) {
   switch (m.t) {
-    case 'err': loginMsg(m.why, true); if (m.resume) { storeSession(null); NET.session = null; $('#cont').hidden = true; if (NET.logged) { chatLine(null, m.why, '#ff8a8a'); NET.logged = false; } } break;
+    case 'err': loginMsg(m.why, true); if (m.resume) { storeSession(null); NET.session = null; if (!NET.logged && NET.resumeName) { rosterClearToken(NET.resumeName); renderRoster(); openCreate('login', NET.resumeName); } if (NET.logged) { chatLine(null, m.why, '#ff8a8a'); NET.logged = false; } } break;
     case 'kicked': NET.kicked = true; alert(m.why); break;
     case 'welcome': {
-      NET.id = m.id; NET.session = { name: m.name, token: m.token }; storeSession(NET.session); NET.top = m.top || [];
+      NET.id = m.id; NET.session = { name: m.name, token: m.token }; storeSession(NET.session); NET.top = m.top || []; rosterUpsert(m.name, m.token, m.save && m.save.p);
       const first = !NET.logged; NET.logged = true; NET.status = 'ออนไลน์'; setNet();
       G && G.others && G.others.clear();
       if (first) { if (m.save && m.save.p) startFrom(m.save); else { startFrom(null); G.p.name = m.name; } UI.toast(m.fresh ? 'สร้างตัวละครใหม่ "' + m.name + '" แล้ว · เซฟบนเซิร์ฟเวอร์อัตโนมัติ' : 'ยินดีต้อนรับกลับ ' + m.name); }
@@ -59,7 +59,7 @@ function onNet(m) {
     case 'pxp': if (G && !G.p.dead && Math.hypot(G.p.x - m.x, G.p.y - m.y) < 900) { gainXp(m.xp); floatText(G.p.x, G.p.y - 70, '+' + fmt(m.xp) + ' XP ปาร์ตี้', '#7aff9a'); } break;
     case 'party': NET.party = (m.members || []).filter(x => x.id !== NET.id); break;
     case 'top': NET.top = m.top || []; NET.onlineList = m.online || []; if (UI.open === 'rank') UI.refresh(); break;
-    case 'saved': NET.savedAt = Date.now(); break;
+    case 'saved': NET.savedAt = Date.now(); if (G && NET.session) rosterUpsert(NET.session.name, NET.session.token, G.p, 1); break;
   }
 }
 const near = (x, y) => Math.abs(x - G.p.x) < 1400 && Math.abs(y - G.p.y) < 900;
