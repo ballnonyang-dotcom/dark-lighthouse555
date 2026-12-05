@@ -110,6 +110,7 @@ function drawLighting() {
   const v = ctx.createRadialGradient(W / 2, H / 2 - 40, H * .35, W / 2, H / 2, H * .95); v.addColorStop(0, 'transparent'); v.addColorStop(1, 'rgba(0,0,0,.75)'); ctx.fillStyle = v; ctx.fillRect(0, 0, W, H);
 }
 function drawDropIcon(c, it, x, y) {
+  if (it.kind !== 'gear' && drawItemSheet(c, it, x, y - 10, 26)) return;
   if (it.kind === 'gold') { c.fillStyle = '#c89a2a'; for (let i = 0; i < 3; i++) { c.beginPath(); c.ellipse(x - 4 + i * 4, y - i * 2, 6, 3, 0, 0, 7); c.fill(); } c.fillStyle = '#ffe07a'; c.fillRect(x - 2, y - 6, 4, 2); return; }
   if (it.kind === 'shard') { c.fillStyle = '#b48cff'; c.beginPath(); c.moveTo(x, y - 12); c.lineTo(x + 5, y); c.lineTo(x, y + 4); c.lineTo(x - 5, y); c.fill(); return; }
   if (it.kind === 'potion') { const col = POTIONS.find(p => p.id === it.id).color; c.fillStyle = '#d8d0c0'; c.fillRect(x - 2, y - 14, 4, 4); c.fillStyle = col; c.beginPath(); c.arc(x, y - 4, 6, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.5)'; c.fillRect(x - 3, y - 7, 2, 2); return; }
@@ -118,6 +119,7 @@ function drawDropIcon(c, it, x, y) {
   gearIcon(c, it, x, y - 8, 14);
 }
 function gearIcon(c, it, x, y, s) {
+  if (drawItemSheet(c, it, x, y, s * 1.75)) return;
   c.save(); c.translate(x, y); const col = RARITY[it.rar].color, metal = ['#8a8070', '#9aa4b0', '#5a5a68', '#a84a3a', '#6a5aa8'][it.tier];
   c.lineWidth = Math.max(2, s / 6); c.strokeStyle = metal; c.fillStyle = metal;
   switch (it.base) {

@@ -19,7 +19,28 @@ function initSprites() {
   for (const t of ['slime', 'goblin', 'boar', 'skeleton', 'spider', 'moss_golem', 'ember_slime', 'moonfang_wolf', 'mire_oracle', 'scrap_beetle', 'abyss_ray']) { SPR.mon['mon_' + t] = img('gfx/mon_' + t + '.png'); SPR.mon['boss_' + t] = img('gfx/boss_' + t + '.png'); }
   for (const b in BEAST) SPR.beast[b] = img('gfx/beast_' + b + '.png');
   SPR.icons = img('gfx/icons.png');
+  SPR.items = img('gfx/items.png'); SPR.items.onload = () => { if (typeof paintIcons === 'function' && typeof G !== 'undefined' && G) paintIcons(); }; // ไอคอนไอเทมชุดใหม่
   fetch('fx/fx.json').then(r => r.json()).then(j => { SPR.fxm = j.fx; }).catch(() => {});
+}
+// ===== ไอคอนไอเทมชุดใหม่ (gfx/items.png · ช่อง 96×96) =====
+// แถว 0–10 = อุปกรณ์ 11 ชนิด × 5 ระดับ · แถว 11 = ยา/ทอง/เศษวิญญาณ · แถว 12–13 = รูน 20 · แถว 14+ = วัตถุดิบ
+const ITEM_CELL = 96;
+const ITEM_BASE_ROWS = ['sword', 'staff', 'bow', 'shield', 'helm', 'armor', 'gloves', 'belt', 'boots', 'amulet', 'ring'];
+const ITEM_POTION_COLS = ['hp1', 'hp2', 'hp3', 'hp4', 'mp1', 'mp2', 'mp3', 'rv1'];
+const ITEM_MAT_ORDER = ['wood', 'ore', 'fiber', 'core', 'herb_red', 'herb_moon', 'slime_gel', 'goblin_ear', 'boar_tusk', 'bone_dust', 'spider_silk', 'mossy_stone', 'ancient_root', 'forest_core', 'ember_gel', 'charcoal_shard', 'flame_core', 'moonfang_fang', 'silver_pelt', 'lunar_essence', 'bog_vial', 'witchleaf', 'mist_orb', 'scrap_plate', 'gear_core', 'blue_spark', 'rotten_bark', 'bog_heart', 'magma_fang', 'molten_core', 'cursed_steel', 'wraith_sigil', 'glow_spore', 'phantom_cap', 'iron_carapace', 'ember_horn', 'rune_stone', 'titan_core', 'dragon_scale', 'dragon_heart', 'abyss_scale', 'glow_fin', 'abyssal_pearl'];
+function itemSheetPos(it) {
+  if (it.kind === 'gear') { const r = ITEM_BASE_ROWS.indexOf(it.base); return r < 0 ? null : [Math.max(0, Math.min(4, it.tier | 0)), r]; }
+  if (it.kind === 'potion') { const c = ITEM_POTION_COLS.indexOf(it.id); return c < 0 ? null : [c, 11]; }
+  if (it.kind === 'gold') return [8, 11];
+  if (it.kind === 'shard') return [9, 11];
+  if (it.kind === 'rune') { const i = +String(it.id).slice(1); return i >= 0 && i < 20 ? [i % 10, 12 + (i / 10 | 0)] : null; }
+  if (it.kind === 'mat') { const i = ITEM_MAT_ORDER.indexOf(it.id); return i < 0 ? null : [i % 10, 14 + (i / 10 | 0)]; }
+  return null;
+}
+function drawItemSheet(c, it, cx, cy, size) {
+  if (!ready(SPR.items)) return false; const p = itemSheetPos(it); if (!p) return false;
+  c.save(); c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'high';
+  c.drawImage(SPR.items, p[0] * ITEM_CELL, p[1] * ITEM_CELL, ITEM_CELL, ITEM_CELL, cx - size / 2, cy - size / 2, size, size); c.restore(); return true;
 }
 function fxImg(name) { if (!SPR.fx[name]) SPR.fx[name] = img('fx/' + name + '.png'); return SPR.fx[name]; }
 // โหลดเอฟเฟกต์ที่ใช้บ่อยล่วงหน้า
