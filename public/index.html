@@ -40,7 +40,7 @@ h3 { font-family:var(--display); font-weight:500; font-size:15px; color:#d8c08a;
 .doll { position:relative; width:300px; height:262px; background:radial-gradient(ellipse at 50% 45%,#2e2a26,#16130f); border:1px solid #3a3228; }
 .slot { position:absolute; text-align:center; } .slot small { display:block; font-size:10px; color:var(--mut); }
 .cell.big { width:52px; height:52px; }
-.st { display:grid; grid-template-columns:120px 40px 34px 1fr; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid #2a241e; } .st small { color:var(--mut); font-size:12px; } .st button { padding:0 8px; }
+.st { display:grid; grid-template-columns:130px 64px 38px 38px 1fr; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid #2a241e; } .st small { color:var(--mut); font-size:12px; } .st button { padding:0 8px; }
 .kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-variant-numeric:tabular-nums; } .kv span { color:var(--mut); }
 /* สกิล */
 .tree { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; } .tcol { display:flex; flex-direction:column; gap:6px; min-width:0; }
@@ -92,6 +92,18 @@ button.big { font-size:17px; padding:10px 28px; } input[type=range] { accent-col
 @media (prefers-reduced-motion: reduce) { #banner.show, .toast { animation-duration:.01s; } }
 #start .row input { width:200px; }
 #loginMsg { min-height:20px; font-size:14px; }
+
+#start h2 { font-family:var(--display); font-size:26px; margin:0; color:#e8d090; font-weight:600; }
+#selView, #createView { display:flex; flex-direction:column; align-items:center; gap:14px; }
+#selView[hidden], #createView[hidden] { display:none; }
+#roster { display:grid; grid-template-columns:repeat(4,172px); gap:14px; justify-content:center; }
+.slot { position:relative; background:linear-gradient(#271c13,#150f0b); border:1px solid #6a5a44; padding:12px 8px 10px; text-align:center; cursor:pointer; min-height:208px; display:flex; flex-direction:column; align-items:center; gap:4px; }
+.slot:hover { border-color:var(--gold); box-shadow:0 0 18px #8a5a1a66; }
+.slot.empty { border-style:dashed; justify-content:center; color:var(--mut); }
+.slot.empty .plus { font-size:42px; line-height:1; color:#7a6a50; }
+.slot .nm { font-family:var(--display); font-size:19px; color:#e8d090; max-width:152px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.slot .del { position:absolute; top:4px; right:4px; padding:0 7px; font-size:13px; }
+.slot button.go { margin-top:auto; width:100%; }
 </style>
 </head>
 <body>
@@ -110,6 +122,7 @@ button.big { font-size:17px; padding:10px 28px; } input[type=range] { accent-col
       <button data-open="auto" data-title="ออโต้เพลย์">ออโต้ <b>P</b></button>
       <button data-open="rank" data-title="ออนไลน์และอันดับ">ออนไลน์ <b>L</b></button>
       <button data-open="help" data-title="วิธีเล่น">วิธีเล่น <b>H</b></button>
+      <button id="switchChar" title="บันทึกแล้วกลับไปหน้าเลือกตัวละคร">เปลี่ยนตัว ⇄</button>
     </div>
     <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="140" placeholder="Enter แชต · /help ดูคำสั่ง" aria-label="แชต"></div>
   </div>
@@ -127,12 +140,20 @@ button.big { font-size:17px; padding:10px 28px; } input[type=range] { accent-col
   <div id="start">
     <h1>ห้วงประภาคารมืด</h1>
     <div class="sub">MMORPG เก็บเลเวล · เลเวลสูงสุด 50</div>
-    <canvas id="preview" width="640" height="200"></canvas>
     <p class="lore">หมอกจากทะเลกลืนหมู่บ้านใต้ประภาคาร สัตว์ในป่าคลุ้มคลั่ง และไฟสามดวงกะพริบที่หน้าผาทุกคืน ลุงครามเฝ้ารอผู้กล้าที่จะเดินเข้าไปในความมืด</p>
-    <div class="row gap"><input id="pname" maxlength="16" placeholder="ชื่อตัวละคร" aria-label="ชื่อตัวละคร" autocomplete="username"><input id="ppass" type="password" maxlength="64" placeholder="รหัสผ่าน" aria-label="รหัสผ่าน" autocomplete="current-password"></div>
-    <div class="row gap"><button id="login" class="big">เข้าสู่เกมออนไลน์</button><button id="cont" class="big" hidden></button><button id="offline">เล่นออฟไลน์</button></div>
+    <div id="selView">
+      <h2>เลือกตัวละคร</h2>
+      <div id="roster"></div>
+      <div class="row gap"><button id="toLogin">เข้าด้วยชื่อ + รหัสผ่าน</button><button id="offline">เล่นออฟไลน์</button></div>
+      <div class="mut" style="font-size:13px">เก็บรายการตัวละครไว้ในเบราว์เซอร์นี้ได้สูงสุด 4 ตัว · เซฟของแต่ละตัวอยู่บนเซิร์ฟเวอร์ เข้าจากเครื่องอื่นได้ด้วยชื่อ + รหัสผ่าน</div>
+    </div>
+    <div id="createView" hidden>
+      <h2 id="cvTitle">สร้างตัวละครใหม่</h2>
+      <div class="row gap"><input id="pname" maxlength="16" placeholder="ชื่อตัวละคร" aria-label="ชื่อตัวละคร" autocomplete="username"><input id="ppass" type="password" maxlength="64" placeholder="รหัสผ่าน" aria-label="รหัสผ่าน" autocomplete="current-password"></div>
+      <div class="row gap"><button id="login" class="big">เข้าสู่เกม</button><button id="back">← กลับไปเลือกตัวละคร</button></div>
+      <div class="mut" id="cvHint" style="font-size:13px;max-width:520px;text-align:center">ชื่อที่ยังไม่มีใครใช้ = สร้างตัวละครใหม่ให้อัตโนมัติ (ตั้งรหัสผ่านอย่างน้อย 4 ตัว) · ถ้าชื่อมีอยู่แล้วและรหัสผ่านถูกต้อง = เข้าสู่ระบบ</div>
+    </div>
     <div id="loginMsg"></div>
-    <div class="mut" style="font-size:13px">ชื่อใหม่จะสมัครให้อัตโนมัติ · เซฟเก็บบนเซิร์ฟเวอร์ เล่นต่อได้ทุกเครื่อง</div>
   </div>
 </div>
 <script src="data.js"></script>
