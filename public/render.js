@@ -47,6 +47,10 @@ function render() {
   ctx.fillStyle = 'rgba(120,120,140,.035)'; for (let i = 0; i < 6; i++) { const fx = ((G.t * 12 * (i + 1) + i * 300) % (W + 400)) - 200; ctx.beginPath(); ctx.ellipse(fx, 120 + i * 90, 260, 40, 0, 0, 7); ctx.fill(); }
   // ตัวเลขลอย
   for (const t of G.texts) { ctx.globalAlpha = Math.min(1, t.life * 2); ctx.font = (t.big ? 'bold 22px' : 'bold 15px') + ' Pridi, serif'; ctx.fillStyle = '#000'; ctx.fillText(t.t, t.x - cam.x + 1, t.y - cam.y + 1); ctx.fillStyle = t.c; ctx.fillText(t.t, t.x - cam.x, t.y - cam.y); } ctx.globalAlpha = 1;
+  // หลอดร่ายเวท
+  if (p.casting) { const c = p.casting, bx = p.x - cam.x, by = p.y - cam.y - 88, bw = 80, k = clamp(c.t / c.dur, 0, 1); ctx.save(); ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(bx - bw / 2 - 2, by - 2, bw + 4, 12);
+    const g = ctx.createLinearGradient(bx - bw / 2, 0, bx + bw / 2, 0); g.addColorStop(0, '#e8a43a'); g.addColorStop(1, '#ffe27a'); ctx.fillStyle = g; ctx.fillRect(bx - bw / 2, by, bw * k, 8);
+    ctx.strokeStyle = '#6a5230'; ctx.lineWidth = 1; ctx.strokeRect(bx - bw / 2 - .5, by - .5, bw + 1, 9); ctx.font = '12px Pridi, serif'; ctx.textAlign = 'center'; ctx.fillStyle = '#000'; ctx.fillText(c.name + ' ' + Math.max(0, c.dur - c.t).toFixed(1) + 'ว', bx + 1, by - 4); ctx.fillStyle = '#ffe9b0'; ctx.fillText(c.name + ' ' + Math.max(0, c.dur - c.t).toFixed(1) + 'ว', bx, by - 5); ctx.restore(); }
   // ไฮไลต์เป้าหมายใต้เมาส์
   const hov = G.mons.find(m => m.alive && Math.hypot(m.x - MOUSE.wx, m.y - (MON[m.type].dboss ? 70 : 14) - MOUSE.wy) < (MON[m.type].dboss ? 100 : m.boss ? 50 : 26)); G.hover = hov;
   const show = hov || (G.target && G.target.alive ? G.target : null); if (show) drawBossBar(show);
