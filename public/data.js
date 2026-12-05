@@ -104,7 +104,7 @@ const BASES = {
   ring: { slot: 'ring1', names: ['แหวนทองแดง', 'แหวนเงิน', 'แหวนนิล', 'แหวนโลหิต', 'แหวนนิรันดร์'], sockets: 0 },
 };
 const AFFIX = [
-  { k: 'str', name: 'พลัง', v: [1, 3] }, { k: 'dex', name: 'ว่องไว', v: [1, 3] }, { k: 'int', name: 'ปัญญา', v: [1, 3] },
+  { k: 'str', name: 'พลัง', v: [1, 3] }, { k: 'dex', name: 'ว่องไว', v: [1, 3] }, { k: 'agi', name: 'คล่องแคล่ว', v: [1, 3] }, { k: 'int', name: 'ปัญญา', v: [1, 3] },
   { k: 'vit', name: 'อึด', v: [1, 3] }, { k: 'hp', name: 'HP', v: [6, 14] }, { k: 'mp', name: 'MP', v: [4, 9] },
   { k: 'atkP', name: '% โจมตี', v: [1, 2], pct: 1 }, { k: 'def', name: 'ป้องกัน', v: [2, 5] }, { k: 'crit', name: '% คริติคอล', v: [.4, .8], pct: 1 },
   { k: 'leech', name: '% ดูดเลือด', v: [.2, .5], pct: 1 }, { k: 'gold', name: '% หาทอง', v: [2, 5], pct: 1 }, { k: 'speed', name: '% ความเร็ว', v: [.6, 1.2], pct: 1 },
