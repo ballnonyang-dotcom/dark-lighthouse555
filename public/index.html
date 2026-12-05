@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ห้วงประภาคารมืด</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Pridi:wght@300;400;600&display=swap">
+<style>
+/* เลย์เอาต์: จอเกม 1280×720 ย่อขยายพอดีหน้าต่าง · หน้าต่าง UI เป็นแผ่นหินแกะสลักวางทับกลางจอ */
+:root { --stone:#26221d; --stone2:#3a342c; --edge:#6a5e4e; --ink:#e8dcc0; --mut:#9a8a6a; --gold:#f2d24b; --soul:#b48cff; --blood:#a81818; --mana:#2a5cff; --bg:#050507;
+  --display:"Cinzel","Pridi",Georgia,serif; --body:"Pridi","Sarabun",Tahoma,sans-serif; color-scheme: dark; }
+[hidden] { display:none !important; }
+html, body { height:100%; } body { background:var(--bg); color:var(--ink); font-family:var(--body); overflow:hidden; margin:0; }
+#game { position:absolute; width:1280px; height:720px; transform-origin:0 0; overflow:hidden; background:#000; box-shadow:0 0 0 1px #1a1612; }
+#cv { position:absolute; inset:0; width:1280px; height:720px; image-rendering:pixelated; cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='22' height='22'%3E%3Cpath d='M2 2 L18 8 L10 10 L8 18 Z' fill='%23d8b050' stroke='%23000' stroke-width='1.5'/%3E%3C/svg%3E") 2 2, crosshair; }
+button { font-family:var(--body); font-size:14px; color:var(--ink); background:linear-gradient(#4a3a2a,#2a2018); border:1px solid var(--edge); padding:5px 12px; cursor:pointer; border-radius:2px; }
+button:hover { background:linear-gradient(#5a4632,#3a2c1e); color:#fff; } button:focus-visible { outline:2px solid var(--gold); outline-offset:1px; } button:disabled { opacity:.4; cursor:default; }
+button.on { border-color:var(--gold); color:var(--gold); }
+.gold { color:var(--gold); } .soul { color:var(--soul); } .mut { color:var(--mut); } .ok { color:#7aff7a; } .bad { color:#ff7a6a; } .blue { color:#8fa8ff; }
+/* แผงหิน */
+.panel { position:absolute; left:50%; top:46%; transform:translate(-50%,-50%); width:940px; max-height:560px; display:flex; flex-direction:column;
+  background:linear-gradient(160deg,#2e2924,#1a1713 60%,#120f0c); border:3px solid #4a4036; outline:1px solid #0a0806; box-shadow:0 0 0 6px #15120f, 0 0 0 7px #5a4e3e, 0 20px 60px #000; z-index:20; }
+.ph { display:flex; align-items:center; justify-content:center; height:40px; border-bottom:2px solid #4a4036; background:linear-gradient(#3a332b,#221e19); position:relative; }
+.ph span { font-family:var(--display); letter-spacing:.12em; font-size:18px; color:#e0cc98; }
+.ph .x { position:absolute; right:8px; top:6px; background:#5a1414; border-color:#8a2a2a; padding:2px 9px; }
+#pbody { padding:14px 18px; overflow:auto; font-size:14px; }
+h3 { font-family:var(--display); font-weight:500; font-size:15px; color:#d8c08a; margin:6px 0 8px; letter-spacing:.06em; } h4 { margin:10px 0 4px; color:#c8b080; font-weight:400; }
+.row { display:flex; gap:18px; align-items:flex-start; } .row.gap { margin-top:10px; gap:10px; } .col { flex:1; min-width:0; } .col.wide { flex:1.4; }
+.hint { color:var(--mut); font-size:12px; } .money { display:flex; gap:16px; margin:6px 0; margin-left:auto; }
+/* ช่องไอเทม */
+.grid { display:grid; gap:3px; } .bag { grid-template-columns:repeat(8,50px); padding:6px; background:#0d0b14; border:1px solid #3a3040; }
+.g6 { grid-template-columns:repeat(6,50px); }
+.cell { width:50px; height:50px; background:#151224; border:1px solid #2e2840; position:relative; cursor:pointer; box-shadow:inset 0 0 0 1px rgba(0,0,0,.6); }
+.cell:not(.empty) { border-color:color-mix(in srgb, var(--rc) 55%, #2e2840); background:radial-gradient(circle at 50% 60%, color-mix(in srgb, var(--rc) 18%, #151224), #120f1e); }
+.cell:hover { outline:1px solid var(--gold); } .cell.sel { outline:2px solid var(--gold); }
+.cell canvas { position:absolute; left:3px; top:3px; pointer-events:none; }
+.cell .n { position:absolute; right:3px; bottom:1px; font-size:11px; color:#fff; text-shadow:0 0 3px #000; }
+.cell .sk { position:absolute; left:2px; bottom:0; font-size:9px; color:#e8a040; } .cell .pl { position:absolute; right:2px; top:0; font-size:10px; color:var(--gold); }
+.doll { position:relative; width:300px; height:262px; background:radial-gradient(ellipse at 50% 45%,#2e2a26,#16130f); border:1px solid #3a3228; }
+.slot { position:absolute; text-align:center; } .slot small { display:block; font-size:10px; color:var(--mut); }
+.cell.big { width:52px; height:52px; }
+.st { display:grid; grid-template-columns:120px 40px 34px 1fr; align-items:center; gap:6px; padding:6px 0; border-bottom:1px solid #2a241e; } .st small { color:var(--mut); font-size:12px; } .st button { padding:0 8px; }
+.kv { display:grid; grid-template-columns:auto 1fr; gap:4px 14px; font-variant-numeric:tabular-nums; } .kv span { color:var(--mut); }
+/* สกิล */
+.tree { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; } .tcol { display:flex; flex-direction:column; gap:6px; min-width:0; }
+.tcol h3 { text-align:center; border-bottom:1px solid #3a3228; padding-bottom:4px; }
+.sk { display:grid; grid-template-columns:44px 1fr; gap:8px; padding:6px; background:#181512; border:1px solid #2e2820; }
+.sk.have { border-color:#5a4a30; } .sk.lock { opacity:.45; } .sk canvas { border:1px solid #4a3e30; }
+.skt { font-size:13px; line-height:1.3; } .skb { grid-column:1/-1; display:flex; gap:6px; align-items:center; flex-wrap:wrap; }
+button.tiny { padding:0 6px; font-size:12px; } .hk { display:flex; gap:2px; margin-left:auto; }
+.tcol > button { margin-top:4px; }
+/* รายการร้าน */
+.tabs { display:flex; gap:4px; align-items:center; margin-bottom:8px; flex-wrap:wrap; }
+.list { display:flex; flex-direction:column; gap:3px; max-height:330px; overflow:auto; }
+.li { display:grid; grid-template-columns:52px 1fr auto auto; align-items:center; gap:10px; padding:3px 8px; background:#16130f; border:1px solid #2a241c; cursor:pointer; }
+.li:hover { background:#221c15; } .li small { color:var(--mut); }
+table.mk { border-collapse:collapse; width:100%; font-variant-numeric:tabular-nums; } .mk th, .mk td { padding:5px 10px; border-bottom:1px solid #2a241e; text-align:left; } .mk th { color:var(--mut); font-weight:400; }
+.tipbox { background:#0c0a08; border:1px solid #3a3228; padding:8px 10px; margin-bottom:10px; } .rw { font-size:12px; padding-left:18px; color:#c8bca0; }
+.modes { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; } .mode { display:flex; flex-direction:column; text-align:left; gap:4px; padding:10px; } .mode small { color:var(--mut); }
+button.big { font-size:17px; padding:10px 28px; } input[type=range] { accent-color:#c89a3a; vertical-align:middle; }
+.qbox { background:#14110d; border:1px solid #4a3e2a; padding:10px 14px; margin:8px 0; } .done { columns:2; color:#8a9a6a; }
+.talk { display:flex; gap:18px; } .talk canvas { image-rendering:pixelated; background:radial-gradient(#2a241e,#0e0c0a); border:1px solid #4a3e30; flex:none; }
+.quote { font-style:italic; color:#e0d0a8; border-left:2px solid #6a5a3a; padding-left:10px; }
+/* ทูลทิป */
+#tip { position:absolute; z-index:40; width:290px; background:rgba(8,6,5,.96); border:1px solid #6a5a44; padding:8px 10px; font-size:13px; line-height:1.45; pointer-events:none; }
+#tip .price { color:var(--gold); margin-top:4px; border-top:1px solid #2a241e; padding-top:3px; }
+/* แบนเนอร์โซน + โทสต์ */
+#banner { position:absolute; top:120px; left:0; right:0; text-align:center; font-family:var(--display); font-size:40px; color:#d8c08a; text-shadow:0 2px 12px #000, 0 0 30px #5a1a0a; opacity:0; pointer-events:none; z-index:5; letter-spacing:.06em; }
+#banner::after { content:attr(data-sub); display:block; font-family:var(--body); font-size:16px; color:#b09a70; letter-spacing:.2em; }
+#banner.show { animation:ban 3.6s ease; } @keyframes ban { 0%{opacity:0;transform:translateY(8px)} 15%{opacity:1;transform:none} 75%{opacity:1} 100%{opacity:0} }
+#toasts { position:absolute; top:76px; left:50%; transform:translateX(-50%); display:flex; flex-direction:column; gap:6px; align-items:center; z-index:30; pointer-events:none; }
+.toast { background:rgba(20,14,8,.92); border:1px solid #8a6a3a; padding:7px 18px; color:#f2dca0; font-size:15px; animation:tin 4.2s ease forwards; } @keyframes tin { 0%{opacity:0} 8%{opacity:1} 85%{opacity:1} 100%{opacity:0} }
+/* ปุ่มเมนูด้านขวา */
+#menu { position:absolute; right:14px; top:272px; display:flex; flex-direction:column; gap:4px; z-index:4; }
+#menu button { width:120px; text-align:left; font-size:13px; padding:4px 10px; background:rgba(30,24,18,.85); } #menu b { color:var(--gold); font-weight:600; float:right; }
+/* แชต */
+#chat { position:absolute; left:14px; bottom:178px; width:360px; z-index:4; }
+#chatlog { max-height:120px; overflow:auto; font-size:13px; text-shadow:0 1px 2px #000; padding:2px 4px; }
+#chatin { width:100%; box-sizing:border-box; background:rgba(10,8,6,.75); border:1px solid #4a3e30; color:var(--ink); font-family:var(--body); font-size:13px; padding:4px 8px; }
+#netst { position:absolute; left:72px; top:56px; font-size:12px; color:#8a7a6a; z-index:4; } #netst[data-on="1"] { color:#7ad87a; } #netst::before { content:"● "; }
+/* หน้าแรก */
+#start { position:absolute; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px;
+  background:radial-gradient(ellipse at 50% 30%, #2a1410 0%, #0c0807 55%, #030203 100%); }
+#start h1 { font-family:var(--display); font-weight:700; font-size:64px; margin:0; color:#c8a060; letter-spacing:.04em; text-shadow:0 0 30px #8a2a0a, 0 4px 0 #2a1408; text-wrap:balance; }
+#start .sub { color:#9a8466; letter-spacing:.3em; font-size:14px; margin-top:-6px; }
+#start input { font-family:var(--body); font-size:18px; padding:8px 14px; background:#120e0a; color:var(--ink); border:1px solid #6a5a44; width:280px; text-align:center; }
+#start .lore { max-width:640px; text-align:center; color:#b8a688; line-height:1.6; }
+#classPick { position:absolute; inset:0; z-index:45; background:rgba(0,0,0,.78); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; }
+#classPick h2 { font-family:var(--display); color:#d8c08a; font-weight:500; margin:0; } .cards { display:flex; gap:16px; }
+.cards button { width:250px; padding:16px; display:flex; flex-direction:column; gap:6px; text-align:left; } .cards b { font-size:20px; } .cards small { color:var(--mut); line-height:1.4; }
+@media (prefers-reduced-motion: reduce) { #banner.show, .toast { animation-duration:.01s; } }
+#start .row input { width:200px; }
+#loginMsg { min-height:20px; font-size:14px; }
+</style>
+</head>
+<body>
+
+<div id="game">
+  <canvas id="cv" width="1280" height="720"></canvas>
+  <div id="banner" data-sub=""></div>
+  <div id="toasts"></div>
+  <div id="hud" hidden>
+    <div id="netst" data-on="0">กำลังเชื่อมต่อ…</div>
+    <div id="menu">
+      <button data-open="inv" data-title="กระเป๋าและอุปกรณ์">กระเป๋า <b>I</b></button>
+      <button data-open="char" data-title="ตัวละคร">ตัวละคร <b>C</b></button>
+      <button data-open="skills" data-title="สกิล">สกิล <b>K</b></button>
+      <button data-open="quest" data-title="ภารกิจ">ภารกิจ <b>J</b></button>
+      <button data-open="auto" data-title="ออโต้เพลย์">ออโต้ <b>P</b></button>
+      <button data-open="rank" data-title="ออนไลน์และอันดับ">ออนไลน์ <b>L</b></button>
+      <button data-open="help" data-title="วิธีเล่น">วิธีเล่น <b>H</b></button>
+    </div>
+    <div id="chat"><div id="chatlog"></div><input id="chatin" maxlength="140" placeholder="Enter แชต · /help ดูคำสั่ง" aria-label="แชต"></div>
+  </div>
+  <div id="panel" class="panel" hidden><div class="ph"><span id="ptitle"></span><button class="x" id="px" aria-label="ปิด">✕</button></div><div id="pbody"></div></div>
+  <div id="tip" hidden></div>
+  <div id="classPick" hidden>
+    <h2>เลเวล 10 · เลือกเส้นทางอาชีพ</h2>
+    <p class="mut">เลือกแล้วจะได้อาวุธประจำอาชีพ สกิลแรก และสกิลสุ่มอีก 1 อย่าง</p>
+    <div class="cards">
+      <button data-class="mage"><b style="color:#a07cff">จอมเวท</b><small>ใช้ปัญญา (INT) · ไม้เท้า · ลูกไฟ หอกน้ำแข็ง อุกกาบาต พายุวิญญาณ</small></button>
+      <button data-class="ranger"><b style="color:#6fc86f">เรนเจอร์</b><small>ใช้ว่องไว (DEX) · ธนู · ศรสามดอก ฝนธนู ก้าวเงา พายุศรเจ็ดทิศ</small></button>
+      <button data-class="knight"><b style="color:#e05a5a">อัศวิน</b><small>ใช้พลัง (STR) · ดาบ · ฟันทรงพลัง พุ่งโล่ ค้อนศักดิ์สิทธิ์ ดาบพิพากษา</small></button>
+    </div>
+  </div>
+  <div id="start">
+    <h1>ห้วงประภาคารมืด</h1>
+    <div class="sub">MMORPG เก็บเลเวล · เลเวลสูงสุด 50</div>
+    <canvas id="preview" width="640" height="200"></canvas>
+    <p class="lore">หมอกจากทะเลกลืนหมู่บ้านใต้ประภาคาร สัตว์ในป่าคลุ้มคลั่ง และไฟสามดวงกะพริบที่หน้าผาทุกคืน ลุงครามเฝ้ารอผู้กล้าที่จะเดินเข้าไปในความมืด</p>
+    <div class="row gap"><input id="pname" maxlength="16" placeholder="ชื่อตัวละคร" aria-label="ชื่อตัวละคร" autocomplete="username"><input id="ppass" type="password" maxlength="64" placeholder="รหัสผ่าน" aria-label="รหัสผ่าน" autocomplete="current-password"></div>
+    <div class="row gap"><button id="login" class="big">เข้าสู่เกมออนไลน์</button><button id="cont" class="big" hidden></button><button id="offline">เล่นออฟไลน์</button></div>
+    <div id="loginMsg"></div>
+    <div class="mut" style="font-size:13px">ชื่อใหม่จะสมัครให้อัตโนมัติ · เซฟเก็บบนเซิร์ฟเวอร์ เล่นต่อได้ทุกเครื่อง</div>
+  </div>
+</div>
+<script src="data.js"></script>
+<script src="art.js"></script>
+<script src="sprites.js"></script>
+<script src="game.js"></script>
+<script src="update.js"></script>
+<script src="render.js"></script>
+<script src="ui.js"></script>
+<script src="net.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
