@@ -131,13 +131,26 @@ function autoFight(filter0) {
   }
   return true;
 }
+// ตัวกันออโต้ค้าง: ถ้ายืนเฉยไม่ตีไม่เดินเกิน 3 วินาที ให้ไปหามอนใกล้ตัวเอง
 function autoPlay(dt) {
+  autoPlayCore(dt);
+  const p = G.p, idleOk = G.resting || (inTown() && p.hp < ST.maxHp * .8) || rangeOn() || G.dialog || p.dead;
+  if (G.moveTo || (G.target && G.target.alive) || p.casting || p.atkAnim > 0 || idleOk) { G.autoIdle = 0; return; }
+  G.autoIdle = (G.autoIdle || 0) + dt;
+  if (G.autoIdle > 3) { G.autoIdle = 0; const bz = bestZoneFor(p.lv); G.autoState = 'ว่างอยู่ → ไปหามอนใกล้ตัว';
+    if (!autoFight(m => (m.grp.zone === bz.id && !m.boss) || m.state === 'chase')) goTo(...Object.values(nearGroup(bz))); }
+}
+function autoPlayCore(dt) {
   if (G.p.statPts > 0 && G.p.auto.autoStat) { const ms = CLASSES[G.p.cls].stat; while (G.p.statPts > 0) { G.p[G.p.statPts % 5 < 2 ? 'vit' : ms]++; G.p.statPts--; } }
-  const p = G.p, mode = p.auto.mode, lowHp = p.hp < ST.maxHp * .25 && !POTIONS.some(x => x.hp && countItem(p, 'potion', x.id));
+  const p = G.p, mode = p.auto.mode, noPot = !POTIONS.some(x => x.hp && countItem(p, 'potion', x.id));
+  if (G.resting && p.hp >= ST.maxHp * .8) G.resting = false; // พักจนเลือดเกือบเต็ม ไม่ใช่แค่ 25%
+  if (!G.resting && p.hp < ST.maxHp * .25 && noPot) G.resting = true;
+  const lowHp = G.resting && noPot;
   if (lowHp && !inTown()) { G.target = null; goTo(20 * TILE, 55 * TILE); G.autoState = 'หนีกลับหมู่บ้าน (ยาหมด)'; return; }
   if (lowHp) { G.autoState = 'พักฟื้นในหมู่บ้าน'; return; }
   // มอนที่ไล่เรามาอยู่แล้ว ต้องสู้ก่อน
   const aggro = nearestMon(m => m.state === 'chase', 260); if (aggro && !(G.target && G.target.alive)) G.target = aggro;
+  if (aggro && autoFight(m => m.state === 'chase')) { G.autoState = 'สู้กลับมอนที่ไล่มา'; return; } // เดิม: ภารกิจเดินทาง/เก็บสมุนไพรไม่ตอบโต้ ทำให้ดูเหมือนไม่ตี
   if (mode === 'fight' && p.auto.range > 0 && !p.auto.anchor && !inTown()) p.auto.anchor = { x: p.x, y: p.y }; // ปักจุดอัตโนมัติเมื่อออกนอกเมือง
   if (mode === 'fight' && rangeOn()) { const z = bestZoneFor(p.lv), an = p.auto.anchor; G.autoState = 'ล่าในวง ' + p.auto.range + ' ช่อง';
     if (!autoFight(m => m.grp.zone === z.id && !m.boss)) { if (dist(p, an) > 60) goTo(an.x, an.y); else { G.moveTo = null; G.path = []; G.autoState = 'รอมอนเกิดในวง'; } }
@@ -159,7 +172,7 @@ function autoPlay(dt) {
   if (q.type === 'gear') { const bz = bestZoneFor(p.lv); G.autoState = 'ใส่รูนที่มะลิเพื่อส่งภารกิจ · ระหว่างนี้ล่าใน ' + bz.name; if (!autoFight(m => m.grp.zone === bz.id && !m.boss || m.state === 'chase')) goTo(...Object.values(nearGroup(bz))); return; }
   if (q.type === 'reach') { goTo(...Object.values(zoneCenter(z))); return; }
   if (q.type === 'level') { const bz = bestZoneFor(p.lv); if (!autoFight(m => m.grp.zone === bz.id && !m.boss || m.state === 'chase')) goTo(...Object.values(nearGroup(bz))); return; }
-  if (q.type === 'herb') { if (G.target && G.target.alive) { autoFight(); return; } const h = nearHerbIn(z); if (h) { if (dist(h, p) < 30) gatherHerb(h); else goTo(h.x, h.y); } return; }
+  if (q.type === 'herb') { if (G.target && G.target.alive) { autoFight(); return; } const h = nearHerbIn(z); if (h) { if (dist(h, p) < 30) gatherHerb(h); else goTo(h.x, h.y); } else { G.autoState = 'ไม่มีสมุนไพรให้เก็บตอนนี้ · ล่ามอนรอ'; if (!autoFight(m => m.grp.zone === z.id && !m.boss)) goTo(...Object.values(zoneCenter(z))); } return; }
   if (q.type === 'boss') { const b = G.mons.find(m => m.boss && m.grp.zone === z.id); const need = Math.min(MAX_LV, z.lv[1] + 2); if (p.lv < need) { G.autoState = 'เก็บเวลก่อนสู้บอส (แนะนำ Lv' + need + ')'; const bz = bestZoneFor(p.lv); if (!autoFight(m => m.grp.zone === bz.id && !m.boss || m.state === 'chase')) goTo(...Object.values(nearGroup(bz))); return; }
     if (b && b.alive) { if (!autoFight(m => m === b || m.state === 'chase')) goTo(b.x, b.y); } else { G.autoState = 'รอบอสเกิดใหม่'; autoFight(m => m.grp.zone === z.id); } return; }
   const want = q.type === 'kill' ? (m => m.type === q.mob && m.grp.zone === q.zone || m.state === 'chase') : (m => m.grp.zone === q.zone && MON[m.type].drops.some(d => d[0] === q.item) || m.state === 'chase');
