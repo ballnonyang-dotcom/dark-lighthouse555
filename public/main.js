@@ -1,7 +1,7 @@
 // ===== เริ่มเกม ลูปหลัก อินพุต เซฟ =====
 const KEYS = {}; const SAVE_KEY = 'hpm_dark_lighthouse_v1';
 function loadSave() { try { const s = localStorage.getItem(SAVE_KEY); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
-function snapshot() { if (!G) return null; const p = { ...G.p, buffs: [], cds: {}, dead: 0 }; return { v: 1, p, uid: UID }; }
+function snapshot() { if (!G) return null; const p = { ...G.p, buffs: [], cds: {}, dead: 0, casting: null }; return { v: 1, p, uid: UID }; }
 function saveGame() { const s = snapshot(); if (!s) return; if (NET.logged) return netSave(s); try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch (e) { } }
 function startFrom(save) {
   buildMap(20261204); newGame(save ? save.p.name : 'x', save ? save.p.look : 'novice');
@@ -28,7 +28,7 @@ function bindInput() {
   cv.addEventListener('mousedown', e => { if (!G || G.p.dead) return; const c = toCanvas(e); MOUSE.x = c.x; MOUSE.y = c.y; MOUSE.wx = c.x + cam.x; MOUSE.wy = c.y + cam.y; const h = hudHit(c.x, c.y), p = G.p;
     if (h) { if (h.k === 'skill' && p.hotbar[h.i]) castAtCursor(p.hotbar[h.i]); if (h.k === 'belt') useBelt(h.i); if (h.k === 'auto') UI.toggle('auto', 'ออโต้เพลย์'); if (h.k === 'pts') UI.toggle(p.statPts ? 'char' : 'skills', p.statPts ? 'ตัวละคร' : 'สกิล'); return; }
     if (e.button === 2) { const id = p.hotbar.find(x => x && p.skills[x]); if (id) castAtCursor(id); return; }
-    p.manualT = 2;
+    p.manualT = 2; if (p.casting) cancelCast();
     const m = G.mons.find(m => m.alive && Math.hypot(m.x - MOUSE.wx, m.y - 14 - MOUSE.wy) < (m.boss ? 50 : 28)); if (m) { G.target = m; G.pend = null; return; }
     const n = NPCS.find(n => Math.hypot(n.tx * TILE - MOUSE.wx, n.ty * TILE - 20 - MOUSE.wy) < 34); if (n) { G.pend = { npc: n }; G.target = null; goTo(n.tx * TILE, n.ty * TILE + 24); return; }
     const hb = MAP.herbs.find(h => h.t <= 0 && Math.hypot(h.x - MOUSE.wx, h.y - MOUSE.wy) < 24); if (hb) { G.pend = { herb: hb }; G.target = null; goTo(hb.x, hb.y); return; }
@@ -41,13 +41,13 @@ function bindInput() {
     if (isTyping(document.activeElement)) return;
     if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
     if (!G || !$('#start').hidden) return;
-    if (e.key === 'Enter') { chat.focus(); e.preventDefault(); return; }
+    if (e.key === 'Enter') { for (const kk in KEYS) KEYS[kk] = false; chat.focus(); e.preventDefault(); return; }
     KEYS[k] = true; if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
     if (k >= '1' && k <= '6') { const id = G.p.hotbar[+k - 1]; if (id) castAtCursor(id); }
     const P = { l: ['rank', 'ออนไลน์และอันดับ'], i: ['inv', 'กระเป๋าและอุปกรณ์'], c: ['char', 'ตัวละคร'], k: ['skills', 'สกิล'], j: ['quest', 'ภารกิจ'], p: ['auto', 'ออโต้เพลย์'], h: ['help', 'วิธีเล่น'] };
     if (P[k]) UI.toggle(...P[k]);
     if (k === 'q') useBelt(0); if (k === 'e') useBelt(1); if (k === 'r') useBelt(2); if (k === 'f') interactNear();
-    if (k === 't') { G.p.auto.on = !G.p.auto.on; G.target = null; G.moveTo = null; note(G.p.auto.on ? 'เปิดออโต้: ' + { quest: 'ทำภารกิจ', fight: 'ต่อสู้', explore: 'สำรวจ' }[G.p.auto.mode] : 'ปิดออโต้', '#ffd88a'); if (UI.open === 'auto') UI.refresh(); }
+    if (k === 't') { if (G.dialog) UI.close(); G.p.auto.on = !G.p.auto.on; G.target = null; G.moveTo = null; note(G.p.auto.on ? 'เปิดออโต้: ' + { quest: 'ทำภารกิจ', fight: 'ต่อสู้', explore: 'สำรวจ' }[G.p.auto.mode] : 'ปิดออโต้', '#ffd88a'); if (UI.open === 'auto') UI.refresh(); }
     if (k === 'escape') UI.close(); });
   addEventListener('keyup', e => { KEYS[keyOf(e)] = false; });
   addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
@@ -68,7 +68,7 @@ function bindInput() {
     if (e.key === 'Enter') { e.preventDefault(); const t = el.value; el.value = ''; sendChat(t); el.blur(); }
     else if (e.key === 'Escape') el.blur();
   });
-  $('#chatin').addEventListener('keyup', e => e.stopPropagation());
+
 }
 
 // ---------- ลูป ----------
