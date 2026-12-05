@@ -55,7 +55,15 @@ function bindInput() {
   $('#px').addEventListener('click', () => UI.close());
   document.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', () => UI.toggle(b.dataset.open, b.dataset.title)));
   document.querySelectorAll('[data-class]').forEach(b => b.addEventListener('click', () => pickClass(b.dataset.class)));
-  $('#chatin').addEventListener('keydown', e => e.stopPropagation(), true);
+  // แชต: จัดการ Enter/Esc ที่ช่องพิมพ์โดยตรง (แก้บั๊กเดิมที่ stopPropagation ทำให้ window ไม่เห็น Enter จึงส่งข้อความไม่ได้)
+  $('#chatin').addEventListener('keydown', e => {
+    e.stopPropagation();
+    if (e.isComposing) return;
+    const el = e.currentTarget;
+    if (e.key === 'Enter') { e.preventDefault(); const t = el.value; el.value = ''; sendChat(t); el.blur(); }
+    else if (e.key === 'Escape') el.blur();
+  });
+  $('#chatin').addEventListener('keyup', e => e.stopPropagation());
 }
 
 // ---------- ลูป ----------
