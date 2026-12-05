@@ -33,9 +33,13 @@ function bindInput() {
     const n = NPCS.find(n => Math.hypot(n.tx * TILE - MOUSE.wx, n.ty * TILE - 20 - MOUSE.wy) < 34); if (n) { G.pend = { npc: n }; G.target = null; goTo(n.tx * TILE, n.ty * TILE + 24); return; }
     const hb = MAP.herbs.find(h => h.t <= 0 && Math.hypot(h.x - MOUSE.wx, h.y - MOUSE.wy) < 24); if (hb) { G.pend = { herb: hb }; G.target = null; goTo(hb.x, hb.y); return; }
     G.target = null; G.pend = null; goTo(MOUSE.wx, MOUSE.wy); });
-  addEventListener('keydown', e => { const k = e.key.toLowerCase(), chat = $('#chatin');
+  // ปุ่มลัด: ใช้รหัสปุ่มจริง (e.code) เพื่อให้ใช้ได้แม้คีย์บอร์ดเป็นภาษาไทย
+  const keyOf = e => { const c = e.code || ''; if (/^Key[A-Z]$/.test(c)) return c[3].toLowerCase(); if (/^Digit[0-9]$/.test(c)) return c[5]; if (/^Arrow/.test(c)) return c.toLowerCase(); if (c === 'Space') return ' '; return String(e.key).toLowerCase(); };
+  const isTyping = el => !!el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button'].includes(el.type)));
+  addEventListener('keydown', e => { const k = keyOf(e), chat = $('#chatin');
     if (document.activeElement === chat) { if (e.key === 'Enter') { sendChat(chat.value); chat.value = ''; chat.blur(); } if (e.key === 'Escape') chat.blur(); return; }
-    if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+    if (isTyping(document.activeElement)) return;
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') document.activeElement.blur();
     if (!G || !$('#start').hidden) return;
     if (e.key === 'Enter') { chat.focus(); e.preventDefault(); return; }
     KEYS[k] = true; if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(k)) e.preventDefault();
@@ -45,11 +49,12 @@ function bindInput() {
     if (k === 'q') useBelt(0); if (k === 'e') useBelt(1); if (k === 'r') useBelt(2); if (k === 'f') interactNear();
     if (k === 't') { G.p.auto.on = !G.p.auto.on; G.target = null; G.moveTo = null; note(G.p.auto.on ? 'เปิดออโต้: ' + { quest: 'ทำภารกิจ', fight: 'ต่อสู้', explore: 'สำรวจ' }[G.p.auto.mode] : 'ปิดออโต้', '#ffd88a'); if (UI.open === 'auto') UI.refresh(); }
     if (k === 'escape') UI.close(); });
-  addEventListener('keyup', e => { KEYS[e.key.toLowerCase()] = false; });
+  addEventListener('keyup', e => { KEYS[keyOf(e)] = false; });
   addEventListener('blur', () => { for (const k in KEYS) KEYS[k] = false; });
   $('#pbody').addEventListener('click', onPanelClick);
   $('#pbody').addEventListener('contextmenu', e => { const el = e.target.closest('[data-act="inv"]'); if (!el) return; e.preventDefault(); const it = G.p.inv[+el.dataset.i]; if (it) { G.p.inv.splice(+el.dataset.i, 1); note('ทิ้ง ' + itemName(it), '#888'); UI.refresh(); hideTip(); } });
-  $('#pbody').addEventListener('input', e => { const el = e.target; if (el.id === 'potHp') G.p.auto.potHp = +el.value; if (el.id === 'potMp') G.p.auto.potMp = +el.value; el.nextElementSibling.textContent = el.value + '%'; });
+  $('#pbody').addEventListener('input', e => { const el = e.target; if (el.id === 'potHp') G.p.auto.potHp = +el.value; if (el.id === 'potMp') G.p.auto.potMp = +el.value; if (el.id === 'autoRange') { G.p.auto.range = +el.value; if (G.p.auto.range > 0 && !G.p.auto.anchor && !inTown()) G.p.auto.anchor = { x: G.p.x, y: G.p.y }; el.nextElementSibling.textContent = el.value > 0 ? el.value + ' ช่อง' : 'ไม่จำกัด'; return; } el.nextElementSibling.textContent = el.value + '%'; });
+  $('#pbody').addEventListener('change', e => { if (e.target.type === 'range') e.target.blur(); });
   $('#pbody').addEventListener('mousemove', e => { const t = e.target.closest('[data-tip]'); if (!t) return hideTip(); const it = lookup(t.dataset.tip); if (it) showTip(itemTip(it), e); else hideTip(); });
   $('#pbody').addEventListener('mouseleave', hideTip);
   $('#px').addEventListener('click', () => UI.close());
